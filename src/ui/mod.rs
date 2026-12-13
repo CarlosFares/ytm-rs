@@ -18,6 +18,7 @@ mod dialogs;
 mod find;
 mod fork_profiles;
 mod fork_recs;
+mod fork_replay;
 mod fork_suggestions;
 mod hotkeys;
 mod integrations;
@@ -85,8 +86,8 @@ pub use queue::Repeat;
 
 /// Pieces of the UI the fork's pages build on.
 pub mod fork_kit {
-    pub(crate) use super::pages::{divider, page_title, section_label, setting_row, settings_card, toggle};
-    pub(crate) use super::widgets::pill;
+    pub(crate) use super::pages::{page_title, section_label, setting_row, settings_card};
+    pub(crate) use super::widgets::{icon_at, paint_cover, paint_remote, pill};
 }
 
 #[derive(Clone, PartialEq, Hash, Debug)]

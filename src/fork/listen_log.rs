@@ -6,6 +6,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::model::Thumb;
+
 pub const FILE: &str = "listens.jsonl";
 /// Listening shorter than this isn't logged at all.
 pub const MIN_SECS: u32 = 10;
@@ -38,6 +40,9 @@ pub struct Record {
     /// The song's length in seconds, 0 when unknown.
     #[serde(default)]
     pub dur: u32,
+    /// The song's cover as listed when it was heard (older records have none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumb: Option<Thumb>,
 }
 
 impl Record {
@@ -53,6 +58,7 @@ pub struct Meta {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    pub thumb: Option<Thumb>,
 }
 
 struct Cur {
@@ -69,7 +75,7 @@ impl Cur {
         if secs < MIN_SECS {
             return None;
         }
-        Some(Record { ts: self.start, id: self.meta.id, title: self.meta.title, artists: self.meta.artists, album: self.meta.album, secs, dur: self.dur })
+        Some(Record { ts: self.start, id: self.meta.id, title: self.meta.title, artists: self.meta.artists, album: self.meta.album, secs, dur: self.dur, thumb: self.meta.thumb })
     }
 }
 
@@ -129,6 +135,7 @@ pub fn feed(tr: &mut Tracker, data_dir: &Path, paused: bool, generation: u64, so
             title: t.title.clone(),
             artists: t.artists.iter().map(|a| Artist { name: a.name.clone(), id: a.id.clone() }).collect(),
             album: t.album.as_ref().map(|a| a.name.clone()),
+            thumb: crate::model::pick_thumb(&t.thumbs, 226).cloned(),
         }
     });
     if let Some(r) = rec {
@@ -148,6 +155,8 @@ pub fn is_paused(data_dir: &Path) -> bool {
     paused_path(data_dir).exists()
 }
 
+/// Used by the Settings switch for Replay tracking.
+#[allow(dead_code)]
 pub fn set_paused(data_dir: &Path, paused: bool) {
     let p = paused_path(data_dir);
     if paused {
@@ -242,8 +251,16 @@ pub struct SongStat {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    /// Zero or one cover: the newest one recorded, else the video's own thumbnail.
+    pub thumbs: Vec<Thumb>,
     pub plays: u32,
     pub secs: u64,
+}
+
+/// What a song without a recorded cover shows: its video thumbnail (a 4:3 frame, which
+/// the cover crop trims).
+fn video_thumb(id: &str) -> Thumb {
+    Thumb { url: format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"), width: 480, height: 360 }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -267,11 +284,19 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
     let mut out = Stats::default();
     let mut songs: HashMap<&str, SongStat> = HashMap::new();
     let mut artists: HashMap<String, ArtistStat> = HashMap::new();
+    // When each song's cover was recorded, so the newest wins whatever the order.
+    let mut cover_ts: HashMap<&str, u64> = HashMap::new();
     for r in records.iter().filter(|r| r.ts >= since && r.secs >= MIN_SECS) {
         let play = u32::from(r.is_play());
         out.total_secs += u64::from(r.secs);
         out.plays += play;
-        let s = songs.entry(&r.id).or_insert_with(|| SongStat { id: r.id.clone(), title: r.title.clone(), artists: r.artists.clone(), album: r.album.clone(), plays: 0, secs: 0 });
+        let s = songs.entry(&r.id).or_insert_with(|| SongStat { id: r.id.clone(), title: r.title.clone(), artists: r.artists.clone(), album: r.album.clone(), thumbs: Vec::new(), plays: 0, secs: 0 });
+        if let Some(t) = &r.thumb
+            && cover_ts.get(r.id.as_str()).is_none_or(|&ts| r.ts > ts)
+        {
+            cover_ts.insert(&r.id, r.ts);
+            s.thumbs = vec![t.clone()];
+        }
         s.plays += play;
         s.secs += u64::from(r.secs);
         for a in r.artists.iter().filter(|a| !a.name.is_empty()) {
@@ -285,6 +310,9 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
     out.songs = songs.into_values().collect();
     out.songs.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.secs.cmp(&a.secs)).then_with(|| a.title.cmp(&b.title)).then_with(|| a.id.cmp(&b.id)));
     out.songs.truncate(TOP);
+    for s in out.songs.iter_mut().filter(|s| s.thumbs.is_empty()) {
+        s.thumbs = vec![video_thumb(&s.id)];
+    }
     out.artists = artists.into_values().collect();
     out.artists.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.secs.cmp(&a.secs)).then_with(|| a.name.cmp(&b.name)));
     out.artists.truncate(TOP);
@@ -300,11 +328,11 @@ mod tests {
     }
 
     fn rec(ts: u64, id: &str, artists: &[Artist], secs: u32, dur: u32) -> Record {
-        Record { ts, id: id.into(), title: format!("T-{id}"), artists: artists.to_vec(), album: None, secs, dur }
+        Record { ts, id: id.into(), title: format!("T-{id}"), artists: artists.to_vec(), album: None, secs, dur, thumb: None }
     }
 
     fn meta(id: &str) -> Meta {
-        Meta { id: id.into(), title: id.into(), artists: vec![art("A", None)], album: None }
+        Meta { id: id.into(), title: id.into(), artists: vec![art("A", None)], album: None, thumb: None }
     }
 
     #[test]
@@ -335,6 +363,24 @@ mod tests {
         assert_eq!((s.artists[1].name.as_str(), s.artists[1].plays, s.artists[1].secs), ("Bob", 1, 120));
         // Same results whatever the order.
         let mut rev = rs.clone();
+        rev.reverse();
+        assert_eq!(aggregate(&rev, 0), s);
+    }
+
+    #[test]
+    fn song_cover_is_the_newest_recorded_else_the_video_thumbnail() {
+        let t = |u: &str| Some(Thumb { url: u.into(), width: 226, height: 226 });
+        let mut a = rec(1, "s1", &[], 60, 60);
+        a.thumb = t("old");
+        let mut b = rec(2, "s1", &[], 60, 60);
+        b.thumb = t("new");
+        let c = rec(3, "s2", &[], 60, 60);
+        let rs = vec![a, b, c];
+        let s = aggregate(&rs, 0);
+        let cover = |id: &str| s.songs.iter().find(|x| x.id == id).unwrap().thumbs.clone();
+        assert_eq!(cover("s1")[0].url, "new");
+        assert!(cover("s2")[0].url.contains("i.ytimg.com/vi/s2/"));
+        let mut rev = rs;
         rev.reverse();
         assert_eq!(aggregate(&rev, 0), s);
     }
