@@ -1,0 +1,327 @@
+{
+ "continuationContents": {
+  "sectionListContinuation": {
+   "contents": [
+    {
+     "musicCarouselShelfRenderer": {
+      "header": {
+       "musicCarouselShelfBasicHeaderRenderer": {
+        "title": {
+         "runs": [
+          {
+           "text": "Covers and remixes"
+          }
+         ]
+        }
+       }
+      },
+      "numItemsPerColumn": "4",
+      "contents": [
+       {
+        "musicResponsiveListItemRenderer": {
+         "flexColumns": [
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Fake Song",
+               "navigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "AAAAAAAAAAA",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                  }
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Fake Artist",
+               "navigationEndpoint": {
+                "browseEndpoint": {
+                 "browseId": "UCfakeartist0000000000000",
+                 "browseEndpointContextSupportedConfigs": {
+                  "browseEndpointContextMusicConfig": {
+                   "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                  }
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {}
+           }
+          }
+         ],
+         "playlistItemData": {
+          "videoId": "AAAAAAAAAAA"
+         },
+         "overlay": {
+          "musicItemThumbnailOverlayRenderer": {
+           "content": {
+            "musicPlayButtonRenderer": {
+             "playNavigationEndpoint": {
+              "watchEndpoint": {
+               "videoId": "AAAAAAAAAAA",
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "thumbnail": {
+          "musicThumbnailRenderer": {
+           "thumbnail": {
+            "thumbnails": [
+             {
+              "url": "https://example.invalid/t.jpg",
+              "width": 60,
+              "height": 60
+             }
+            ]
+           }
+          }
+         }
+        }
+       },
+       {
+        "musicResponsiveListItemRenderer": {
+         "flexColumns": [
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Fake Artist - Some Song (Remix)",
+               "navigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "BBBBBBBBBBB",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                  }
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Some Channel",
+               "navigationEndpoint": {
+                "browseEndpoint": {
+                 "browseId": "UCfakechannel000000000000",
+                 "browseEndpointContextSupportedConfigs": {
+                  "browseEndpointContextMusicConfig": {
+                   "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                  }
+                 }
+                }
+               }
+              },
+              {
+               "text": " \u2022 "
+              },
+              {
+               "text": "1.4M views"
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {}
+           }
+          }
+         ],
+         "playlistItemData": {
+          "videoId": "BBBBBBBBBBB"
+         },
+         "overlay": {
+          "musicItemThumbnailOverlayRenderer": {
+           "content": {
+            "musicPlayButtonRenderer": {
+             "playNavigationEndpoint": {
+              "watchEndpoint": {
+               "videoId": "BBBBBBBBBBB",
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "thumbnail": {
+          "musicThumbnailRenderer": {
+           "thumbnail": {
+            "thumbnails": [
+             {
+              "url": "https://example.invalid/t.jpg",
+              "width": 60,
+              "height": 60
+             }
+            ]
+           }
+          }
+         }
+        }
+       },
+       {
+        "musicResponsiveListItemRenderer": {
+         "flexColumns": [
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Fake Video",
+               "navigationEndpoint": {
+                "watchEndpoint": {
+                 "videoId": "CCCCCCCCCCC",
+                 "watchEndpointMusicSupportedConfigs": {
+                  "watchEndpointMusicConfig": {
+                   "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                  }
+                 }
+                }
+               }
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {
+             "runs": [
+              {
+               "text": "Fake Artist",
+               "navigationEndpoint": {
+                "browseEndpoint": {
+                 "browseId": "UCfakeartist0000000000000",
+                 "browseEndpointContextSupportedConfigs": {
+                  "browseEndpointContextMusicConfig": {
+                   "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                  }
+                 }
+                }
+               }
+              },
+              {
+               "text": " \u2022 "
+              },
+              {
+               "text": "3M views"
+              }
+             ]
+            }
+           }
+          },
+          {
+           "musicResponsiveListItemFlexColumnRenderer": {
+            "text": {}
+           }
+          }
+         ],
+         "playlistItemData": {
+          "videoId": "CCCCCCCCCCC"
+         },
+         "overlay": {
+          "musicItemThumbnailOverlayRenderer": {
+           "content": {
+            "musicPlayButtonRenderer": {
+             "playNavigationEndpoint": {
+              "watchEndpoint": {
+               "videoId": "CCCCCCCCCCC",
+               "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": {
+                 "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         },
+         "thumbnail": {
+          "musicThumbnailRenderer": {
+           "thumbnail": {
+            "thumbnails": [
+             {
+              "url": "https://example.invalid/t.jpg",
+              "width": 60,
+              "height": 60
+             }
+            ]
+           }
+          }
+         }
+        }
+       },
+       {
+        "musicTwoRowItemRenderer": {
+         "title": {
+          "runs": [
+           {
+            "text": "A video card"
+           }
+          ]
+         },
+         "navigationEndpoint": {
+          "watchEndpoint": {
+           "videoId": "DDDDDDDDDDD",
+           "watchEndpointMusicSupportedConfigs": {
+            "watchEndpointMusicConfig": {
+             "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "continuations": [
+    {
+     "nextContinuationData": {
+      "continuation": "FAKE_HOME_TOKEN"
+     }
+    }
+   ]
+  }
+ }
+}

@@ -30,6 +30,8 @@ pub struct UnlikeVersions {
 }
 
 pub enum Req {
+    /// Fork: an own playlist's recommended songs; `refresh`: the token of the next batch.
+    Suggestions { playlist_id: String, refresh: Option<String> },
     /// Home feed, optionally filtered by a mood chip's params.
     Home(Option<String>),
     HomeMore(String),
@@ -189,6 +191,7 @@ pub enum Req {
 impl Req {
     fn name(&self) -> &'static str {
         match self {
+            Req::Suggestions { .. } => crate::tr!("fork-suggestions-title"),
             Req::Home(_) | Req::HomeMore(_) => crate::tr!("settings-home"),
             Req::MoreQuickPicks(_) => crate::tr!("nav-quick-picks"),
             Req::Explore(_) => crate::tr!("nav-explore"),
@@ -581,6 +584,8 @@ pub enum PlaylistChange {
 }
 
 pub enum Resp {
+    /// Fork: answer to `Req::Suggestions`; `None` when it failed.
+    Suggestions { id: String, batch: Option<crate::fork::suggestions::Batch> },
     Home(ytm::HomePage),
     HomeMore(ytm::HomePage),
     QuickPicksMore { seed: String, tracks: Vec<Track> },
@@ -1701,6 +1706,7 @@ impl Backend {
         let (what, quiet) = (req.name(), req.quiet());
         let res: anyhow::Result<Option<Resp>> = async {
             Ok(Some(match req {
+                Req::Suggestions { playlist_id, refresh } => crate::fork::suggestions::answer(api, playlist_id, refresh).await,
                 Req::Home(params) => Resp::Home(ytm::home(api, params.as_deref(), me).await?),
                 Req::HomeMore(token) => Resp::HomeMore(ytm::home_more(api, &token, me).await?),
                 Req::MoreQuickPicks(seed) => {

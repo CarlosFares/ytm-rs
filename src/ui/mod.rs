@@ -16,6 +16,7 @@ mod related;
 mod dev;
 mod dialogs;
 mod find;
+mod fork_suggestions;
 mod hotkeys;
 mod integrations;
 mod jam;
@@ -1112,6 +1113,8 @@ pub struct App {
     youtube_links: bool,
     /// Home sections hidden from their ⋮ menu, by their title as shown.
     hidden_home: Vec<String>,
+    /// Carl's fork: its state (see docs/FORK.md).
+    fork: crate::fork::State,
     share_pending: Option<String>,
     smoke: Option<String>,
     /// The one part of egui's memory that's saved (see `save`).
@@ -1583,6 +1586,7 @@ impl App {
             done_adds: Default::default(),
             download_confirmations: Default::default(),
             youtube_links: get("youtube_links").is_some_and(|v| v == "1"),
+            fork: Default::default(),
             hidden_home: get("hidden_home_sections").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             share_pending: None,
             smoke: None,

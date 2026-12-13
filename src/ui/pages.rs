@@ -1635,11 +1635,13 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     let own = app.logged_in && c.owned && !is_album;
     // Only with all of it here and no load that would bring the old order back.
     // And in the custom order, not one of YouTube Music's sorts.
+    let suggest = own && o.complete && !matches!(id, "LM" | "SE");
     let movable = own && o.complete && !app.lists.loading(id) && !matches!(id, "LM" | "SE") && c.sorts.iter().all(|s| !s.on || s.manual);
     list(ui, &rows, &app.liked, tracks, !is_album, number, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable, page: &app.page, own, album: is_album.then_some(c) }, acts);
     if more {
         widgets::skeleton_rows(ui, now, 3);
     }
+    super::fork_suggestions::section(app, ui, id, suggest, now);
 }
 
 /// Whether every song of a fully loaded album or playlist is downloaded; worked out once

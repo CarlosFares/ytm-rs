@@ -2816,7 +2816,7 @@ fn continuation(sec: &Value) -> Option<String> {
     sec["continuations"][0]["nextContinuationData"]["continuation"].as_str().map(str::to_owned)
 }
 
-fn shelves(contents: &Value) -> Vec<Shelf> {
+pub(crate) fn shelves(contents: &Value) -> Vec<Shelf> {
     arr(contents).iter().filter_map(shelf).collect()
 }
 
@@ -2834,7 +2834,7 @@ fn shelf(s: &Value) -> Option<Shelf> {
     // The title is translated, so the id is what tells it apart.
     let listen_again = |ep: &Value| ep["browseEndpoint"]["browseId"].as_str() == Some("FEmusic_listen_again");
     let speed_dial = listen_again(&h["moreContentButton"]["buttonRenderer"]["navigationEndpoint"]) || listen_again(&h["title"]["runs"][0]["navigationEndpoint"]);
-    let items: Vec<&Value> = arr(&r["contents"]).iter().filter(|i| !is_video(i)).collect();
+    let items: Vec<&Value> = arr(&r["contents"]).iter().filter(|i| !is_video(i) || crate::fork::home_ext::keep_video(i)).collect();
     let kind = if podcasts() && items.iter().any(|i| !i["musicMultiRowListItemRenderer"].is_null()) {
         let tracks: Vec<Track> = items.iter().filter_map(|i| episode(&i["musicMultiRowListItemRenderer"])).collect();
         let rows = r["numItemsPerColumn"].as_str().and_then(|n| n.parse().ok()).unwrap_or(3);
@@ -3032,7 +3032,7 @@ fn explicit(badges: &Value) -> bool {
     arr(badges).iter().any(|b| b["musicInlineBadgeRenderer"]["icon"]["iconType"] == "MUSIC_EXPLICIT_BADGE")
 }
 
-fn list_item(r: &Value) -> Option<Track> {
+pub(crate) fn list_item(r: &Value) -> Option<Track> {
     let cols = arr(&r["flexColumns"]);
     let col = |i: usize| cols.get(i).map(|c| &c["musicResponsiveListItemFlexColumnRenderer"]["text"]);
     let title = text(col(0)?)?;
