@@ -3,6 +3,8 @@
 // First: its tr! is used everywhere after.
 #[macro_use]
 mod i18n;
+// Carl's fork additions (see docs/FORK.md).
+mod fork;
 mod appicon;
 mod autostart;
 mod fullscreen;
