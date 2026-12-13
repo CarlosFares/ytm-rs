@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       YTM_LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
       YTM_LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
     steps:
