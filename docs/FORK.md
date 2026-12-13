@@ -23,6 +23,9 @@ list current: it is the merge checklist.
 | src/ui/responses.rs | `Resp::Recs` arm in `on_resp` |
 | src/ui/pages.rs | `song_grid` is `pub(super)`; `home()` calls `fork_recs::section` after the feed's shelves |
 | src/lastfm.rs | `call` is `pub(crate)` (read-only Last.fm calls from `fork::recs`) |
+| src/ui/mod.rs | Replay: `Page::Replay` variant, `fork_listen_tick()` after `sync_scrobbles`, flush in `on_exit`, `replay` deep link, `fork_kit` re-exports; `App::fork` also holds `tracker` and `replay` |
+| src/ui/pages.rs | Replay: `Page::Replay` dispatch arm; `page_title`, `section_label`, `settings_card`, `setting_row`, `divider`, `toggle` are `pub(crate)` |
+| src/ui/shell.rs | Replay: sidebar `nav(...)` row |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work
