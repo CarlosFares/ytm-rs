@@ -15,6 +15,9 @@ list current: it is the merge checklist.
 | src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
 | src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp`, and `fork.suggestions.clear()` in the account switch |
 | src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
+| src/ui/mod.rs | `mod fork_profiles;`; `fork_profile_tick()` before `sync_tempo()` in the frame; `save`: `let fork_live = self.fork_profile_hide();` first and `self.fork_profile_show(fork_live);` last (writes the listener's own audio settings, not a profile's) |
+| src/ui/playback.rs | `start_current`: `self.fork_profile_switch();` after `let Some(track)`; `on_gapless_advanced`: same after `self.generation = generation;` |
+| src/ui/shell.rs | player bar: `speed_w` adds `fork_profiles::bar_width(app)`, and the badge is drawn after the speed button (`fork_profiles::badge`) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work
