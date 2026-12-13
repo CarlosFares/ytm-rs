@@ -15,6 +15,11 @@ list current: it is the merge checklist.
 | src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
 | src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp` |
 | src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
+| src/backend.rs | `Req::Recs` / `Resp::Recs`, its `Req::name()` arm, its `quiet()` entry and its `handle` arm (`fork::recs::answer`) |
+| src/ui/mod.rs | `mod fork_recs;` (Home's ListenBrainz/Last.fm shelves; `App::fork` also holds `recs::State`) |
+| src/ui/responses.rs | `Resp::Recs` arm in `on_resp` |
+| src/ui/pages.rs | `song_grid` is `pub(super)`; `home()` calls `fork_recs::section` after the feed's shelves |
+| src/lastfm.rs | `call` is `pub(crate)` (read-only Last.fm calls from `fork::recs`) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work

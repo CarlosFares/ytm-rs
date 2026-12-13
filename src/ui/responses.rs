@@ -239,6 +239,7 @@ impl App {
 
     fn on_resp(&mut self, r: Resp, now: f64) {
         match r {
+            Resp::Recs { recs, stale } => self.fork.recs.on_resp(recs, stale, now).into_iter().for_each(|r| self.backend.request(r)),
             Resp::Suggestions { id, batch } => self.fork.suggestions.on_resp(&id, batch, now),
             Resp::Home(page) => self.on_home(page),
             Resp::HomeMore(page) => {
