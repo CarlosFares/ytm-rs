@@ -1,10 +1,10 @@
-//! Home carousels of recommendations from the scrobbling services Carl is signed in to:
+//! Home carousels of recommendations from the scrobbling services the listener is signed in to:
 //!
 //! * ListenBrainz "Created for you" playlists (Weekly Jams, Weekly Exploration, Daily
 //!   Jams): `/1/user/{name}/playlists/createdfor`, then each playlist's JSPF.
 //! * ListenBrainz collaborative-filtering recordings:
 //!   `/1/cf/recommendation/user/{name}/recording`, named through `/1/metadata/recording/`.
-//! * Last.fm tracks and artists similar to his top ones (`user.getTopTracks`,
+//! * Last.fm tracks and artists similar to the listener's top ones (`user.getTopTracks`,
 //!   `track.getSimilar`, `user.getTopArtists`, `artist.getSimilar`). Only when the build
 //!   has a Last.fm API key; without one these two shelves are silently left out.
 //!
@@ -261,7 +261,7 @@ async fn lf_get(http: &reqwest::Client, method: &str, params: &[(&str, &str)]) -
     crate::lastfm::call(http, method, params, None, false).await.map_err(|e| anyhow::anyhow!("Last.fm {method} failed ({})", e.downcast_ref::<reqwest::Error>().map_or("error reply", |_| "network")))
 }
 
-/// Tracks similar to his top tracks, and artists similar to his top artists.
+/// Tracks similar to their top tracks, and artists similar to their top artists.
 async fn lf_similar(http: &reqwest::Client, user: &str) -> anyhow::Result<(Vec<Seed>, Vec<Seed>)> {
     let n = SEEDS.to_string();
     let top = lf_get(http, "user.getTopTracks", &[("user", user), ("period", "3month"), ("limit", &n)]).await?;
@@ -301,6 +301,11 @@ async fn lf_similar(http: &reqwest::Client, user: &str) -> anyhow::Result<(Vec<S
 async fn resolve_one(api: &Api, s: &Seed) -> Option<Track> {
     let query = format!("{} {}", s.artist, s.title);
     let found = crate::ytm::search_songs(api, query.trim(), false).await.inspect_err(|e| log::debug!("recs: search: {e:#}")).ok()?;
+    pick(found, s)
+}
+
+/// The search result that is `s`: for an artist (no title) their first song.
+fn pick(found: Vec<Track>, s: &Seed) -> Option<Track> {
     if s.title.is_empty() {
         let want = norm(&s.artist);
         return found.into_iter().find(|t| t.artists.first().is_some_and(|a| norm(&a.name) == want));
@@ -339,7 +344,7 @@ async fn resolve(api: &Api, seeds: &[Seed], memo: &mut HashMap<String, Option<Tr
     out
 }
 
-/// Everything Home shows, built from the services Carl is signed in to. No answer from a
+/// Everything Home shows, built from the services the listener is signed in to. No answer from a
 /// service leaves its shelves out. Errors only when nothing at all could be asked.
 pub async fn fetch(api: &Api, http: &reqwest::Client, now: u64) -> anyhow::Result<Recs> {
     let (lb, lf) = (lb_user(), lf_user());
@@ -386,7 +391,7 @@ pub async fn fetch(api: &Api, http: &reqwest::Client, now: u64) -> anyhow::Resul
 
 // ------------------------------------------------------------------ cache
 
-pub fn load(dir: &Path) -> Option<Recs> {
+fn load(dir: &Path) -> Option<Recs> {
     serde_json::from_slice(&std::fs::read(dir.join(FILE)).ok()?).ok()
 }
 
@@ -407,7 +412,15 @@ pub async fn answer(api: &Api, http: &reqwest::Client, dir: &Path, refresh: bool
     if lb.is_none() && lf.is_none() {
         return Resp::Recs { recs: None, stale: false };
     }
-    let cached = load(dir).filter(|c| c.lb_user == lb && c.lf_user == lf);
+    // Off the async worker: these are blocking reads and writes.
+    let cached = tokio::task::spawn_blocking({
+        let dir = dir.to_owned();
+        move || load(&dir)
+    })
+    .await
+    .ok()
+    .flatten()
+    .filter(|c| c.lb_user == lb && c.lf_user == lf);
     if !refresh {
         let stale = cached.as_ref().is_none_or(|c| !c.fresh(now));
         return Resp::Recs { recs: cached, stale };
@@ -417,7 +430,8 @@ pub async fn answer(api: &Api, http: &reqwest::Client, dir: &Path, refresh: bool
     }
     match fetch(api, http, now).await {
         Ok(r) => {
-            store(dir, &r);
+            let (dir, kept) = (dir.to_owned(), r.clone());
+            let _ = tokio::task::spawn_blocking(move || store(&dir, &kept)).await;
             Resp::Recs { recs: Some(r), stale: false }
         }
         Err(e) => {
@@ -441,18 +455,27 @@ enum Phase {
 pub struct State {
     phase: Phase,
     pub recs: Option<Recs>,
+    /// The ListenBrainz and Last.fm users these are for.
+    who: (Option<String>, Option<String>),
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { phase: Phase::Idle, recs: None }
+        Self { phase: Phase::Idle, recs: None, who: (None, None) }
     }
 }
 
 impl State {
-    /// Called while Home is on screen: the request to make, if any. The cache is asked
-    /// for first; a long-open app rebuilds again after `TTL`.
-    pub fn want(&mut self, now: f64) -> Option<Req> {
+    /// Called while Home is on screen, with the users signed in to ListenBrainz and
+    /// Last.fm: the request to make, if any. The cache is asked for first; a long-open
+    /// app rebuilds again after `TTL`. Other users than last time start over.
+    pub fn want(&mut self, now: f64, lb: Option<&str>, lf: Option<&str>) -> Option<Req> {
+        if self.who.0.as_deref() != lb || self.who.1.as_deref() != lf {
+            *self = Self { who: (lb.map(str::to_owned), lf.map(str::to_owned)), ..Self::default() };
+        }
+        if lb.is_none() && lf.is_none() {
+            return None;
+        }
         match self.phase {
             Phase::Idle => {
                 self.phase = Phase::Loading;
@@ -464,6 +487,11 @@ impl State {
             }
             _ => None,
         }
+    }
+
+    /// Whether the shelves are still on their way (so Home keeps room for them).
+    pub fn loading(&self) -> bool {
+        self.recs.is_none() && matches!(self.phase, Phase::Idle | Phase::Loading)
     }
 
     /// The backend's answer. A stale cache is shown while the rebuild is asked for.
@@ -558,6 +586,68 @@ mod tests {
         assert!(!matches(&track("!!!", "Kendrick Lamar"), &seed_of("Kendrick Lamar", "???")));
     }
 
+    /// What Last.fm answers (trimmed from real replies, names made up).
+    #[test]
+    fn last_fm_answers_become_seeds() {
+        let top = json!({"toptracks": {"track": [
+            {"name": "Song A", "playcount": "40", "artist": {"name": "Artist X", "mbid": ""}, "@attr": {"rank": "1"}},
+            {"name": "Song B", "artist": {"name": "Artist Y"}, "@attr": {"rank": "2"}}
+        ], "@attr": {"user": "u", "total": "2"}}});
+        assert_eq!(lf_tracks(&top["toptracks"]["track"]), [seed_of("Artist X", "Song A"), seed_of("Artist Y", "Song B")]);
+        let similar = json!({"similartracks": {"track": [
+            {"name": "Near", "match": 1, "artist": {"name": "Artist Z", "url": "https://www.last.fm/music/Artist+Z"}}
+        ], "@attr": {"artist": "Artist X"}}});
+        assert_eq!(lf_tracks(&similar["similartracks"]["track"]), [seed_of("Artist Z", "Near")]);
+        // A user with no history gets an empty list, or no key at all.
+        assert!(lf_tracks(&json!({"toptracks": {"track": [], "@attr": {}}})["toptracks"]["track"]).is_empty());
+        assert!(lf_tracks(&json!({"toptracks": {"@attr": {}}})["toptracks"]["track"]).is_empty());
+        let arts = json!({"similarartists": {"artist": [{"name": "Near One", "match": "1"}, {"name": "Near Two"}]}});
+        assert_eq!(lf_artists(&arts["similarartists"]["artist"]), ["Near One", "Near Two"]);
+        assert_eq!(lf_artists(&json!({"topartists": {"artist": {"name": "Only"}}})["topartists"]["artist"]), ["Only"]);
+    }
+
+    #[test]
+    fn last_fm_seeds_pick_a_youtube_music_song() {
+        let found = || vec![track("Near (Live)", "Someone Else"), track("Near - Remastered", "Artist Z"), track("Other", "Artist Z")];
+        assert_eq!(pick(found(), &seed_of("Artist Z", "Near")).map(|t| t.title), Some("Near - Remastered".to_owned()));
+        assert_eq!(pick(found(), &seed_of("artist z", "")).map(|t| t.title), Some("Near - Remastered".to_owned()), "an artist is their first song");
+        assert!(pick(found(), &seed_of("Nobody", "")).is_none());
+        assert!(pick(vec![], &seed_of("Artist Z", "Near")).is_none());
+    }
+
+    #[test]
+    fn last_fm_requests_are_signed_like_its_docs() {
+        // Sorted by name, no separators, the secret last (format and api_sig are not signed).
+        let sig = crate::lastfm::signature(&[("method", "auth.getSession"), ("token", "yyyyyyy"), ("api_key", "xxxxxxxx")], "mysecret");
+        assert_eq!(sig, "a5a32f5a2fef8690ff405269a532a1c3");
+        // Not percent-encoded, and non-ASCII is hashed as UTF-8.
+        let sig = crate::lastfm::signature(&[("track", "a b(sk)"), ("method", "track.getSimilar"), ("artist", "Björk & Co."), ("api_key", "K"), ("sk", "SK")], "mysecret");
+        assert_eq!(sig, "bd4ccae5beff0a8c8671145ec4790a95");
+    }
+
+    /// Run with YTM_LASTFM_API_KEY and YTM_LASTFM_API_SECRET set to see the other side.
+    #[test]
+    fn last_fm_is_on_only_with_a_key_in_the_build() {
+        let keyed = ["YTM_LASTFM_API_KEY", "YTM_LASTFM_API_SECRET"].iter().all(|v| std::env::var(v).is_ok_and(|x| !x.trim().is_empty()));
+        assert_eq!(crate::lastfm::available(), keyed);
+        if !keyed {
+            assert!(lf_user().is_none(), "no key: no Last.fm shelves");
+        }
+    }
+
+    #[test]
+    fn nobody_signed_in_asks_for_nothing_and_users_changing_starts_over() {
+        let mut s = State::default();
+        assert!(s.want(0.0, None, None).is_none());
+        assert!(!s.loading() || s.recs.is_none());
+        assert!(matches!(s.want(1.0, None, Some("fm")), Some(Req::Recs { refresh: false })));
+        assert!(s.loading());
+        s.on_resp(Some(Recs::default()), false, 2.0);
+        assert!(!s.loading());
+        assert!(matches!(s.want(3.0, Some("lb"), Some("fm")), Some(Req::Recs { refresh: false })), "another set of users");
+        assert!(s.recs.is_none());
+    }
+
     #[test]
     fn rate_limit_headers_set_the_pause() {
         assert_eq!(pause(Some(20), Some(5), false), Duration::ZERO);
@@ -587,14 +677,14 @@ mod tests {
     #[test]
     fn state_shows_a_stale_cache_while_it_rebuilds() {
         let mut s = State::default();
-        assert!(matches!(s.want(0.0), Some(Req::Recs { refresh: false })));
-        assert!(s.want(1.0).is_none(), "asked once");
+        assert!(matches!(s.want(0.0, Some("u"), None), Some(Req::Recs { refresh: false })));
+        assert!(s.want(1.0, Some("u"), None).is_none(), "asked once");
         let old = Recs { fetched: 1, ..Default::default() };
         assert!(matches!(s.on_resp(Some(old.clone()), true, 2.0), Some(Req::Recs { refresh: true })));
         assert_eq!(s.recs, Some(old));
         assert!(s.on_resp(None, false, 3.0).is_none());
         assert!(s.recs.is_some(), "a failed rebuild keeps the old shelves");
-        assert!(s.want(10.0).is_none());
-        assert!(matches!(s.want(3.0 + TTL as f64 + 1.0), Some(Req::Recs { refresh: true })));
+        assert!(s.want(10.0, Some("u"), None).is_none());
+        assert!(matches!(s.want(3.0 + TTL as f64 + 1.0, Some("u"), None), Some(Req::Recs { refresh: true })));
     }
 }

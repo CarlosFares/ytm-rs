@@ -2657,6 +2657,7 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             settings_song_info(app, ui);
             settings_sharing(app, ui);
             settings_home(app, ui);
+            super::fork_settings::section(app, ui);
             settings_window(app, ui);
         }
         SettingsTab::Downloads => settings_downloads(app, ui),

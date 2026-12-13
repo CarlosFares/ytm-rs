@@ -76,21 +76,22 @@ pub fn batch(v: &Value) -> Option<Batch> {
 /// `refresh`'s token. Read-only. No batch and no token: the playlist has none.
 pub async fn fetch(api: &Api, id: &str, refresh: Option<&str>) -> anyhow::Result<Batch> {
     if let Some(token) = refresh {
-        let v = api.call_signed_in("browse", json!({ "continuation": token })).await?;
-        return batch(&v).ok_or_else(|| anyhow::anyhow!("no suggestions page"));
+        return next_batch(api, token).await;
     }
     let page = api.call_signed_in("browse", json!({ "browseId": format!("VL{id}") })).await?;
     let Some(token) = section_token(&page) else { return Ok(Batch::default()) };
     let v = api.call_signed_in("browse", json!({ "continuation": token })).await?;
     let first = section(&v).unwrap_or_default();
     match first.next.as_deref() {
-        Some(next) if first.tracks.is_empty() => fetch_next(api, next).await,
+        Some(next) if first.tracks.is_empty() => next_batch(api, next).await,
         _ => Ok(first),
     }
 }
 
-async fn fetch_next(api: &Api, token: &str) -> anyhow::Result<Batch> {
-    Box::pin(fetch(api, "", Some(token))).await
+/// The batch a reload token answers with.
+async fn next_batch(api: &Api, token: &str) -> anyhow::Result<Batch> {
+    let v = api.call_signed_in("browse", json!({ "continuation": token })).await?;
+    batch(&v).ok_or_else(|| anyhow::anyhow!("no suggestions page"))
 }
 
 /// The backend's answer to `Req::Suggestions`; a failure is logged, not shown.

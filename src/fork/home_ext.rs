@@ -10,9 +10,10 @@
 use serde_json::Value;
 
 /// Whether a shelf item that `is_video` flags is kept anyway: a song *row* is (those are
-/// what the Songs shelves show); a card (album, playlist, video card) stays out.
+/// what the Songs shelves show); a card (album, playlist, video card) stays out. With
+/// Settings' "Recommended shelves" off nothing is kept, as upstream does.
 pub fn keep_video(item: &Value) -> bool {
-    !item["musicResponsiveListItemRenderer"].is_null()
+    super::settings::home_shelves() && !item["musicResponsiveListItemRenderer"].is_null()
 }
 
 #[cfg(test)]

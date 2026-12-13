@@ -111,6 +111,11 @@ impl Tracker {
         self.tick(now, song, listening, dt, dur, meta)
     }
 
+    /// Nothing is being counted.
+    pub fn is_idle(&self) -> bool {
+        self.cur.is_none()
+    }
+
     /// The song in progress, when the app closes.
     pub fn finish(&mut self) -> Option<Record> {
         self.last = None;

@@ -3,11 +3,11 @@
 //! listed in docs/FORK.md.
 
 /// Kill switch for the self-updater (see `updatable()` in ui/mod.rs). The updater
-/// reads the fork's own releases (`REPO`), built daily by
+/// reads the fork's own releases (`fork_repo!`), built daily by
 /// .github/workflows/fork-release.yml, never upstream's.
 pub const NO_SELF_UPDATE: bool = false;
 
-/// `REPO` as a literal, for `concat!` (which can't take a const).
+/// The GitHub repo the updater reads releases from, as a literal for `concat!`.
 #[macro_export]
 macro_rules! fork_repo {
     () => {
@@ -15,17 +15,18 @@ macro_rules! fork_repo {
     };
 }
 
-pub mod dump;
 pub mod home_ext;
 pub mod listen_log;
 pub mod profiles;
 pub mod recs;
 pub mod replay_ui;
+pub mod settings;
 pub mod suggestions;
 
 /// What the fork keeps in the `App` (one field, `App::fork`).
 #[derive(Default)]
 pub struct State {
+    pub settings: settings::Settings,
     pub suggestions: suggestions::State,
     pub profiles: profiles::State,
     pub recs: recs::State,
@@ -33,6 +34,9 @@ pub struct State {
     pub replay: replay_ui::ReplayState,
 }
 
-/// The GitHub repo the updater reads releases from.
-#[allow(dead_code)]
-pub const REPO: &str = fork_repo!();
+impl State {
+    /// From the saved settings (see `settings::Settings::load`).
+    pub fn load(get: impl Fn(&str) -> Option<String>) -> Self {
+        Self { settings: settings::Settings::load(get), ..Default::default() }
+    }
+}

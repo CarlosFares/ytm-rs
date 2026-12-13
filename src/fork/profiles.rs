@@ -125,10 +125,10 @@ pub struct State {
     /// undo what was tweaked since.
     last: Option<(String, Option<String>)>,
     jam_seen: bool,
+    /// Whether the last frame had profiles on.
+    on_seen: bool,
     dir: Option<PathBuf>,
     loading: Option<Receiver<Store>>,
-    /// The file came in after a song had started: switch for it once.
-    pub loaded_late: bool,
     writer: Option<Writer>,
 }
 
@@ -168,7 +168,6 @@ impl State {
                 self.store = store;
                 self.loading = None;
                 self.last = None;
-                self.loaded_late = true;
                 true
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => false,
@@ -208,6 +207,15 @@ impl State {
     pub fn release(&mut self) -> Option<Snapshot> {
         self.last = None;
         self.active.take().map(|a| a.globals)
+    }
+
+    /// True the first frame profiles are on after having been off.
+    pub fn switched_on(&mut self) -> bool {
+        !std::mem::replace(&mut self.on_seen, true)
+    }
+
+    pub fn switched_off(&mut self) {
+        self.on_seen = false;
     }
 
     /// Jam started or ended since the last call.

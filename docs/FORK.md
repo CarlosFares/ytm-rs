@@ -9,8 +9,7 @@ list current: it is the merge checklist.
 | src/main.rs | `mod fork;` |
 | src/ui/mod.rs | `updatable()` returns false when `fork::NO_SELF_UPDATE` (kill switch, now false) |
 | src/update.rs | `ALL_RELEASES`, `BY_TAG`, `RELEASES` use `crate::fork_repo!()` (the fork's repo) instead of grapedjuice/ytm-rs |
-| src/main.rs | before the link handling: `fork::dump::run_if_asked(&data_dir())` (dev mode `ytm-rs --fork-dump <dir>`, no window) |
-| src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`) |
+| src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`, off with the Settings switch) |
 | src/backend.rs | `Req::Suggestions` / `Resp::Suggestions`, its `Req::name()` arm and its `handle` arm (`fork::suggestions::answer`) |
 | src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
 | src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp`, and `fork.suggestions.clear()` in the account switch |
@@ -26,11 +25,15 @@ list current: it is the merge checklist.
 | src/ui/mod.rs | Replay: `Page::Replay` variant, `fork_listen_tick()` after `sync_scrobbles`, flush in `on_exit`, `replay` deep link, `fork_kit` re-exports; `App::fork` also holds `tracker` and `replay` |
 | src/ui/pages.rs | Replay: `Page::Replay` dispatch arm; `page_title`, `section_label`, `settings_card`, `setting_row`, `divider`, `toggle` are `pub(crate)` |
 | src/ui/shell.rs | Replay: sidebar `nav(...)` row |
+| src/ui/mod.rs | Settings: `mod fork_settings;`, `fork: crate::fork::State::load(get)` (instead of `Default`), `self.fork.settings.save(...)` in `save` |
+| src/ui/pages.rs | `settings_tab` General: `super::fork_settings::section(app, ui);` after `settings_home` |
+| src/ui/shell.rs | Replay's sidebar `nav(...)` and the `replay` deep link only with `fork.settings.replay_page` |
+| src/lastfm.rs | `signature` is `pub(crate)` (fork test of request signing) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work
 
-The in-app updater reads releases of `CarlosFares/ytm-rs` (`fork::REPO`), not upstream's.
+The in-app updater reads releases of `CarlosFares/ytm-rs` (`fork_repo!`), not upstream's.
 `.github/workflows/fork-release.yml` runs daily (06:17 UTC), on demand, and on pushes to
 `carl` that touch the app. It rebases `carl` on `upstream/main` (a conflict fails the job
 and emails Carl; fix by rebasing by hand and pushing), runs clippy and tests, builds on
@@ -41,3 +44,13 @@ That version sorts newer than every upstream release in `update::newer` and is n
 nightly. Only tarballs are built: deb/rpm/AppImage/pacman installs won't find an asset.
 Needs the `FORK_DEPLOY_KEY` secret (write deploy key); the Last.fm secrets (`LASTFM_API_KEY`, `LASTFM_API_SECRET`) are optional: without them the build has no Last.fm.
 To stop the app updating itself, set `fork::NO_SELF_UPDATE` to true.
+
+## Settings
+
+Settings › General › Extra features (`src/ui/fork_settings.rs`, `fork::settings`) has one
+switch per feature, all on by default and saved as `fork_*` keys (not in Export settings):
+Home song shelves, playlist suggestions, ListenBrainz/Last.fm shelves, Replay tracking,
+the Replay page, audio profiles. Off means no requests, no file reads or writes, no
+counting. Scrobbling is upstream's: connecting or disconnecting Last.fm/ListenBrainz is
+its switch. Last.fm needs `YTM_LASTFM_API_KEY` and `YTM_LASTFM_API_SECRET` at build time;
+without them its shelves are left out.

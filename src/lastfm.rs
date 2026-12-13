@@ -346,7 +346,7 @@ impl std::fmt::Display for ApiError {
 impl std::error::Error for ApiError {}
 
 /// md5 of every parameter as name+value, sorted by name, then the secret.
-fn signature(params: &[(&str, &str)], secret: &str) -> String {
+pub(crate) fn signature(params: &[(&str, &str)], secret: &str) -> String {
     let mut sorted = params.to_vec();
     sorted.sort_by(|a, b| a.0.cmp(b.0));
     let mut h = Md5::new();

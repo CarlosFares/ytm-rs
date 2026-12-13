@@ -18,6 +18,7 @@ mod dialogs;
 mod find;
 mod fork_profiles;
 mod fork_recs;
+mod fork_settings;
 mod fork_suggestions;
 mod hotkeys;
 mod integrations;
@@ -1357,7 +1358,7 @@ impl App {
                 Some("one") => Repeat::One,
                 _ => Repeat::Off,
             }),
-            fork: Default::default(),
+            fork: crate::fork::State::load(get),
             generation: 0,
             gen_counter: 0,
             staged: None,
@@ -1647,7 +1648,7 @@ impl App {
             Ok("settings") => app.go(Page::Settings),
             Ok("transfer") => app.go(Page::Transfer),
             Ok("jam") => app.go(Page::Jam),
-            Ok("replay") => app.go(Page::Replay),
+            Ok("replay") if app.fork.settings.replay_page => app.go(Page::Replay),
             Ok(p) if p.starts_with("album:") => app.go(Page::Album(p[6..].to_owned())),
             Ok(p) if p.starts_with("mood:") => app.go(Page::Mood(p[5..].to_owned())),
             Ok(p) if p.starts_with("artist:") => app.go(Page::Artist(p[7..].to_owned())),
@@ -2115,7 +2116,15 @@ impl App {
 
     /// Fork: log what's heard for Replay (src/fork/listen_log.rs).
     fn fork_listen_tick(&mut self) {
-        let paused = self.fork.replay.paused(self.backend.data_dir());
+        if !self.fork.settings.replay_page && self.page == Page::Replay {
+            self.go(Page::Home);
+        }
+        // Off: what was counting is logged once, then nothing runs.
+        let tracking = self.fork.settings.replay_track;
+        if !tracking && self.fork.tracker.is_idle() {
+            return;
+        }
+        let paused = !tracking || self.fork.replay.paused(self.backend.data_dir());
         let dur = self.audio.status.duration().map_or(0, |d| d.as_secs() as u32);
         let mut tr = std::mem::take(&mut self.fork.tracker);
         crate::fork::listen_log::feed(&mut tr, self.backend.data_dir(), paused, self.generation, self.heard_song(), self.playing() && !self.buffering, dur);
@@ -3015,6 +3024,7 @@ impl eframe::App for App {
         storage.set_string("animated_covers", b(self.animated_covers));
         storage.set_string("hide_search_videos", b(self.hide_search_videos));
         storage.set_string("hide_explicit", b(self.hide_explicit));
+        self.fork.settings.save(|k, v| storage.set_string(k, v));
         self.rating_settings.save(storage);
         storage.set_string("list_sorts", serde_json::to_string(&self.find.sorts).unwrap_or_default());
         storage.set_string("pinned_playlists", serde_json::to_string(&self.pinned).unwrap_or_default());

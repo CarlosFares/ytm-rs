@@ -10,46 +10,56 @@ use super::{Action, App};
 use crate::theme::{self, icon};
 use crate::ytm::Duplicates;
 
-/// `show`: the page is your own, whole playlist (so the section is wanted at all).
+/// Rows the section holds while its songs are on their way (a batch is about 7).
+const PLACEHOLDER_ROWS: usize = 5;
+
+/// The section's heading, the same whether it is loading or loaded; `refresh` draws the
+/// button, if given, and says whether it was clicked.
+fn heading(ui: &mut Ui, refresh: Option<bool>) -> bool {
+    ui.add_space(30.0);
+    let mut clicked = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr!("fork-suggestions-title")).font(theme::bold(20.0)).color(theme::text()));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if let Some(can) = refresh
+                && widgets::pill(ui, tr!("fork-suggestions-refresh"), None, false).clicked()
+            {
+                clicked = can;
+            }
+        });
+    });
+    ui.add_space(6.0);
+    clicked
+}
+
+/// `show`: the page is your own, whole playlist (so the section is wanted at all). Below
+/// the playlist's songs, so what loads here never moves anything above it.
 pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64) {
-    if !show {
+    if !show || !app.fork.settings.suggestions {
         return;
     }
     if let Some(req) = app.fork.suggestions.want(id, now) {
         app.backend.request(req);
     }
     let rows = Rows::new(app, now);
-    let (songs, can_refresh, refreshing) = match app.fork.suggestions.ready(id) {
-        Some(r) => (r.open().collect::<Vec<_>>(), r.can_refresh(), r.refreshing()),
-        None if app.fork.suggestions.loading(id, now) => {
-            ui.add_space(26.0);
-            ui.label(RichText::new(tr!("fork-suggestions-title")).font(theme::bold(20.0)).color(theme::text()));
-            ui.add_space(8.0);
-            ui.label(RichText::new(tr!("fork-suggestions-loading")).font(theme::regular(14.0)).color(theme::text_dim()));
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
-            return;
+    let Some(ready) = app.fork.suggestions.ready(id) else {
+        // The space the songs will take, so they don't push what follows.
+        if app.fork.suggestions.loading(id, now) {
+            heading(ui, None);
+            widgets::skeleton_rows(ui, now, PLACEHOLDER_ROWS);
         }
-        None => return,
+        return;
     };
+    let (can_refresh, refreshing) = (ready.can_refresh(), ready.refreshing());
     // Nothing offered (YouTube had none for it): no section at all.
-    if songs.is_empty() && !can_refresh && !refreshing {
+    if ready.open().next().is_none() && !can_refresh && !refreshing {
         return;
     }
-    ui.add_space(30.0);
-    let mut refresh = false;
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(tr!("fork-suggestions-title")).font(theme::bold(20.0)).color(theme::text()));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if (can_refresh || refreshing) && widgets::pill(ui, tr!("fork-suggestions-refresh"), None, false).clicked() && can_refresh {
-                refresh = true;
-            }
-        });
-    });
-    ui.add_space(6.0);
+    let refresh = heading(ui, (can_refresh || refreshing).then_some(can_refresh));
     let mut add = None;
     let mut play = None;
     let height = widgets::row_height(ui);
-    for (i, t) in songs.iter().enumerate() {
+    for (i, t) in ready.open().enumerate() {
         ui.push_id(("fork-suggestion", &t.id), |ui| {
             let o = rows.opts(&app.liked, t, None, false);
             ui.horizontal(|ui| {
@@ -68,10 +78,10 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
         widgets::skeleton_rows(ui, now, 2);
     }
     if let Some(i) = play {
-        app.actions.push(Action::Play(songs.iter().map(|t| (*t).clone()).collect(), i));
+        let songs: Vec<_> = ready.open().cloned().collect();
+        app.actions.push(Action::Play(songs, i));
     }
-    if let Some(i) = add {
-        let t = songs[i].clone();
+    if let Some(t) = add.and_then(|i| ready.open().nth(i).cloned()) {
         app.fork.suggestions.added(id, &t.id);
         app.add_to_playlist(id.to_owned(), std::slice::from_ref(&t), Duplicates::Skip, false);
     }

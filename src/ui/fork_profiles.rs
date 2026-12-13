@@ -49,9 +49,9 @@ impl App {
     }
 
     /// The playlist the song playing came from (not one that joined the queue after it).
-    fn fork_list_id(&self) -> Option<String> {
+    fn fork_list_id(&self) -> Option<&str> {
         match &self.queue_source {
-            Some(crate::model::Target::Playlist(id)) if !self.queue.plays_elsewhere() => Some(id.clone()),
+            Some(crate::model::Target::Playlist(id)) if !self.queue.plays_elsewhere() => Some(id),
             _ => None,
         }
     }
@@ -70,10 +70,12 @@ impl App {
 
     /// The song sounding is (or may be) a new one: its profile, else the listener's own.
     pub(super) fn fork_profile_switch(&mut self) {
-        let dir = self.backend.data_dir().to_owned();
-        self.fork.profiles.begin(&dir);
+        if !self.fork.settings.profiles {
+            return;
+        }
+        self.fork.profiles.begin(self.backend.data_dir());
         let track = self.current_id().map(str::to_owned);
-        let list = self.fork_list_id();
+        let list = self.fork_list_id().map(str::to_owned);
         let live = self.fork_profile_live();
         let change = self.fork.profiles.switch(track.as_deref(), list.as_deref(), self.jam.active(), &live);
         self.fork_profile_apply(change);
@@ -81,9 +83,19 @@ impl App {
 
     /// Every frame, cheap: the file arriving, a jam starting or ending, the queue ending.
     pub(super) fn fork_profile_tick(&mut self) {
+        if !self.fork.settings.profiles {
+            self.fork.profiles.switched_off();
+            // Switched off while a profile sounds: the listener's own settings come back.
+            if let Some(g) = self.fork.profiles.release() {
+                self.fork_profile_apply(Some(Change::Restore(g)));
+            }
+            return;
+        }
         let jam = self.jam.active();
         let arrived = self.fork.profiles.poll();
-        if arrived || self.fork.profiles.jam_changed(jam) {
+        // Switched back on: the song playing gets its profile.
+        let on = self.fork.profiles.switched_on();
+        if arrived || on || self.fork.profiles.jam_changed(jam) {
             self.fork_profile_switch();
         } else if self.fork.profiles.active.is_some() && (self.ended || self.current().is_none()) {
             let g = self.fork.profiles.release();
@@ -107,7 +119,7 @@ impl App {
     }
 
     fn fork_profile_shown(&self) -> bool {
-        self.current().is_some() && !self.jam.active() && (self.fork.profiles.active.is_some() || self.tempo_on || self.eq_on)
+        self.fork.settings.profiles && self.current().is_some() && !self.jam.active() && (self.fork.profiles.active.is_some() || self.tempo_on || self.eq_on)
     }
 }
 
@@ -154,7 +166,7 @@ pub(super) fn badge(app: &mut App, ui: &mut Ui, at: egui::Pos2, accent: Color32)
     });
     if save_track || save_list || reset {
         let track = app.current_id().map(str::to_owned);
-        let list = app.fork_list_id();
+        let list = app.fork_list_id().map(str::to_owned);
         let live = app.fork_profile_live();
         let (t, l) = (track.as_deref(), list.as_deref());
         let msg = if reset {

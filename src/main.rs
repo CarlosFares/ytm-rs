@@ -128,10 +128,6 @@ fn main() -> eframe::Result {
             return Ok(());
         }
     }
-    // Fork dev mode: dump raw API pages, no window (src/fork/dump.rs).
-    if fork::dump::run_if_asked(&data_dir()) {
-        return Ok(());
-    }
     // A link (a jam's, or a song, album, artist or playlist on YouTube Music or YouTube):
     // hand it to the running instance if there is one, else open it once this one is up.
     // Before `init_logging`, which would truncate the running instance's log file.
