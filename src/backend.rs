@@ -1711,7 +1711,7 @@ impl Backend {
         let (what, quiet) = (req.name(), req.quiet());
         let res: anyhow::Result<Option<Resp>> = async {
             Ok(Some(match req {
-                Req::Recs { refresh } => crate::fork::recs::answer(api, &self.http(), me, &self.data_dir, refresh).await,
+                Req::Recs { refresh } => crate::fork::recs::answer(api, &self.http(), &self.data_dir, refresh).await,
                 Req::Suggestions { playlist_id, refresh } => crate::fork::suggestions::answer(api, playlist_id, refresh).await,
                 Req::Home(params) => Resp::Home(ytm::home(api, params.as_deref(), me).await?),
                 Req::HomeMore(token) => Resp::HomeMore(ytm::home_more(api, &token, me).await?),

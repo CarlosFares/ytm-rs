@@ -70,7 +70,6 @@ async fn recs_dump(data_dir: &Path) -> anyhow::Result<()> {
     crate::lastfm::init(data_dir);
     crate::listenbrainz::init(data_dir);
     let api = Api::new(data_dir);
-    let me = api.account().is_some();
     eprintln!("signed in: ListenBrainz {}, Last.fm {} (build has a key: {})", crate::listenbrainz::user().is_some(), crate::lastfm::user().is_some(), crate::lastfm::available());
     if let Some(u) = crate::listenbrainz::user().filter(|_| crate::listenbrainz::server().is_none()) {
         let url = format!("https://api.listenbrainz.org/1/user/{u}/playlists/createdfor?count=25");
@@ -85,7 +84,7 @@ async fn recs_dump(data_dir: &Path) -> anyhow::Result<()> {
         eprintln!("parsed kinds: {:?}", crate::fork::recs::created_for(&v).iter().map(|k| k.0).collect::<Vec<_>>());
     }
     let t0 = std::time::Instant::now();
-    let r = crate::fork::recs::fetch(&api, &crate::proxy::http(), me, crate::unix_secs()).await?;
+    let r = crate::fork::recs::fetch(&api, &crate::proxy::http(), crate::unix_secs()).await?;
     eprintln!("built in {:.1}s", t0.elapsed().as_secs_f32());
     for s in &r.shelves {
         eprintln!("{}: {} songs", s.kind, s.tracks.len());

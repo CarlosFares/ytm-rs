@@ -297,10 +297,10 @@ async fn lf_similar(http: &reqwest::Client, user: &str) -> anyhow::Result<(Vec<S
 // ------------------------------------------------------------------ resolving
 
 /// The playable song for `s`: its first song-search match. An artist (no title) is their
-/// first song.
-async fn resolve_one(api: &Api, me: bool, s: &Seed) -> Option<Track> {
+/// first song. Searched anonymously: as the account, each would land in its search history.
+async fn resolve_one(api: &Api, s: &Seed) -> Option<Track> {
     let query = format!("{} {}", s.artist, s.title);
-    let found = crate::ytm::search_songs(api, query.trim(), me).await.inspect_err(|e| log::debug!("recs: search: {e:#}")).ok()?;
+    let found = crate::ytm::search_songs(api, query.trim(), false).await.inspect_err(|e| log::debug!("recs: search: {e:#}")).ok()?;
     if s.title.is_empty() {
         let want = norm(&s.artist);
         return found.into_iter().find(|t| t.artists.first().is_some_and(|a| norm(&a.name) == want));
@@ -311,7 +311,7 @@ async fn resolve_one(api: &Api, me: bool, s: &Seed) -> Option<Track> {
 /// Up to `PER_SHELF` songs for `seeds`, `SEARCHES` searches at a time, in order. Stops
 /// searching (the rest are dropped unstarted or cancelled) once the shelf is full. `memo`
 /// remembers answers across shelves.
-async fn resolve(api: &Api, me: bool, seeds: &[Seed], memo: &mut HashMap<String, Option<Track>>) -> Vec<Track> {
+async fn resolve(api: &Api, seeds: &[Seed], memo: &mut HashMap<String, Option<Track>>) -> Vec<Track> {
     let mut out: Vec<Track> = Vec::new();
     let mut ids = HashSet::new();
     // In chunks of `SEARCHES`, so a full shelf stops the rest unstarted.
@@ -319,7 +319,7 @@ async fn resolve(api: &Api, me: bool, seeds: &[Seed], memo: &mut HashMap<String,
         let found = futures_util::future::join_all(chunk.iter().map(|s| async {
             match memo.get(&key(&s.artist, &s.title)) {
                 Some(t) => t.clone(),
-                None => resolve_one(api, me, s).await,
+                None => resolve_one(api, s).await,
             }
         }))
         .await;
@@ -341,7 +341,7 @@ async fn resolve(api: &Api, me: bool, seeds: &[Seed], memo: &mut HashMap<String,
 
 /// Everything Home shows, built from the services Carl is signed in to. No answer from a
 /// service leaves its shelves out. Errors only when nothing at all could be asked.
-pub async fn fetch(api: &Api, http: &reqwest::Client, me: bool, now: u64) -> anyhow::Result<Recs> {
+pub async fn fetch(api: &Api, http: &reqwest::Client, now: u64) -> anyhow::Result<Recs> {
     let (lb, lf) = (lb_user(), lf_user());
     anyhow::ensure!(lb.is_some() || lf.is_some(), "not signed in to ListenBrainz or Last.fm");
     let mut sources: Vec<(&'static str, Vec<Seed>)> = Vec::new();
@@ -376,7 +376,7 @@ pub async fn fetch(api: &Api, http: &reqwest::Client, me: bool, now: u64) -> any
     let mut memo = HashMap::new();
     let mut shelves = Vec::new();
     for (kind, seeds) in sources {
-        let tracks = resolve(api, me, &seeds, &mut memo).await;
+        let tracks = resolve(api, &seeds, &mut memo).await;
         if !tracks.is_empty() {
             shelves.push(Shelf { kind: kind.to_owned(), tracks });
         }
@@ -401,7 +401,7 @@ fn store(dir: &Path, r: &Recs) {
 /// The backend's answer to `Req::Recs`. `refresh: false` is the cache as it is (`stale`
 /// says it should be rebuilt); `true` rebuilds it unless it is still fresh. A failure is
 /// logged and keeps what was cached.
-pub async fn answer(api: &Api, http: &reqwest::Client, me: bool, dir: &Path, refresh: bool) -> Resp {
+pub async fn answer(api: &Api, http: &reqwest::Client, dir: &Path, refresh: bool) -> Resp {
     let now = crate::unix_secs();
     let (lb, lf) = (lb_user(), lf_user());
     if lb.is_none() && lf.is_none() {
@@ -415,7 +415,7 @@ pub async fn answer(api: &Api, http: &reqwest::Client, me: bool, dir: &Path, ref
     if cached.as_ref().is_some_and(|c| c.fresh(now)) {
         return Resp::Recs { recs: cached, stale: false };
     }
-    match fetch(api, http, me, now).await {
+    match fetch(api, http, now).await {
         Ok(r) => {
             store(dir, &r);
             Resp::Recs { recs: Some(r), stale: false }
