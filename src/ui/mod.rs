@@ -16,6 +16,7 @@ mod related;
 mod dev;
 mod dialogs;
 mod find;
+mod fork_profiles;
 mod fork_suggestions;
 mod hotkeys;
 mod integrations;
@@ -2440,6 +2441,7 @@ impl eframe::App for App {
             self.restore_art();
         }
         self.sync_remote(ctx);
+        self.fork_profile_tick();
         self.sync_tempo();
         self.sync_discord(ctx);
         self.sync_song_notification(ctx);
@@ -2950,6 +2952,7 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        let fork_live = self.fork_profile_hide();
         // Where eframe reads it back from, before it sizes the window: the saved size is
         // in points at this zoom. Everything else in egui's memory starts fresh.
         storage.set_string("egui", format!("(options:(zoom_factor:{:?}))", self.zoom));
@@ -3125,6 +3128,7 @@ impl eframe::App for App {
         for (k, v) in self.imported.iter().flatten() {
             storage.set_string(k, v.clone());
         }
+        self.fork_profile_show(fork_live);
     }
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {

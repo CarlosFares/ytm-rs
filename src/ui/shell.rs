@@ -2140,7 +2140,7 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         (plain, album)
     });
     let right_button_step = 40.0;
-    let speed_w = if app.tempo_on { right_button_step } else { 0.0 };
+    let speed_w = if app.tempo_on { right_button_step } else { 0.0 } + super::fork_profiles::bar_width(app);
     // The right-hand buttons left with `fold` of them folded away (see `song_left_fold`), speed too.
     let right_buttons = |fold: usize| bar_right_buttons(fold) + speed_w;
     // How the theme spreads and scales the transport's buttons.
@@ -2617,6 +2617,10 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     if app.tempo_on {
         tempo_button(app, ui, button_rect(rx), size, bar_rest, accent, dot_floor);
         rx -= right_button_step;
+    }
+    if super::fork_profiles::bar_width(app) > 0.0 {
+        super::fork_profiles::badge(app, ui, pos2(rx - super::fork_profiles::bar_width(app) / 2.0, cy), accent);
+        rx -= super::fork_profiles::bar_width(app);
     }
     // Volume: a slider beside its icon, or in a narrow window the icon alone with the
     // slider in a small popup above it while the pointer is over either. A theme that

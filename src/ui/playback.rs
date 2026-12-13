@@ -675,6 +675,7 @@ impl App {
         // Noted again once it's playing: one that fails to start has got nowhere.
         self.left_from = None;
         let Some(track) = self.current().cloned() else { return };
+        self.fork_profile_switch();
         self.note_list_place(&track.id);
         // A link's time goes before where it was left (#597).
         let linked = if at.is_zero() && !swap && !kept { self.link_start(&track.id, track.duration) } else { None };
@@ -995,6 +996,7 @@ impl App {
         self.left_at_end();
         self.left_from = self.current().map(|t| t.id.clone());
         self.generation = generation;
+        self.fork_profile_switch();
         // The next song starts from the setting, not the switch's choice of the one before.
         self.video_choice = None;
         self.recoveries = 0;
