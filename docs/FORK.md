@@ -9,6 +9,12 @@ list current: it is the merge checklist.
 | src/main.rs | `mod fork;` |
 | src/ui/mod.rs | `updatable()` returns false when `fork::NO_SELF_UPDATE` (kill switch, now false) |
 | src/update.rs | `ALL_RELEASES`, `BY_TAG`, `RELEASES` use `crate::fork_repo!()` (the fork's repo) instead of grapedjuice/ytm-rs |
+| src/main.rs | before the link handling: `fork::dump::run_if_asked(&data_dir())` (dev mode `ytm-rs --fork-dump <dir>`, no window) |
+| src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`) |
+| src/backend.rs | `Req::Suggestions` / `Resp::Suggestions`, its `Req::name()` arm and its `handle` arm (`fork::suggestions::answer`) |
+| src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
+| src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp` |
+| src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work
@@ -22,5 +28,5 @@ yyyymmddHHMM>` with the install and portable Linux tarballs. It does nothing if 
 already what the newest fork release was built from. The newest 10 releases are kept.
 That version sorts newer than every upstream release in `update::newer` and is not a
 nightly. Only tarballs are built: deb/rpm/AppImage/pacman installs won't find an asset.
-Needs the `FORK_DEPLOY_KEY` secret (write deploy key); the Last.fm secrets are optional.
+Needs the `FORK_DEPLOY_KEY` secret (write deploy key); the Last.fm secrets (`LASTFM_API_KEY`, `LASTFM_API_SECRET`) are optional: without them the build has no Last.fm.
 To stop the app updating itself, set `fork::NO_SELF_UPDATE` to true.
