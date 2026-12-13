@@ -18,6 +18,11 @@ list current: it is the merge checklist.
 | src/ui/mod.rs | `mod fork_profiles;`; `fork_profile_tick()` before `sync_tempo()` in the frame; `save`: `let fork_live = self.fork_profile_hide();` first and `self.fork_profile_show(fork_live);` last (writes the listener's own audio settings, not a profile's) |
 | src/ui/playback.rs | `start_current`: `self.fork_profile_switch();` after `let Some(track)`; `on_gapless_advanced`: same after `self.generation = generation;` |
 | src/ui/shell.rs | player bar: `speed_w` adds `fork_profiles::bar_width(app)`, and the badge is drawn after the speed button (`fork_profiles::badge`) |
+| src/backend.rs | `Req::Recs` / `Resp::Recs`, its `Req::name()` arm, its `quiet()` entry and its `handle` arm (`fork::recs::answer`) |
+| src/ui/mod.rs | `mod fork_recs;` (Home's ListenBrainz/Last.fm shelves; `App::fork` also holds `recs::State`) |
+| src/ui/responses.rs | `Resp::Recs` arm in `on_resp` |
+| src/ui/pages.rs | `song_grid` is `pub(super)`; `home()` calls `fork_recs::section` after the feed's shelves |
+| src/lastfm.rs | `call` is `pub(crate)` (read-only Last.fm calls from `fork::recs`) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 
 ## How updates work

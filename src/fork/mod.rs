@@ -18,6 +18,7 @@ macro_rules! fork_repo {
 pub mod dump;
 pub mod home_ext;
 pub mod profiles;
+pub mod recs;
 pub mod suggestions;
 
 /// What the fork keeps in the `App` (one field, `App::fork`).
@@ -25,6 +26,7 @@ pub mod suggestions;
 pub struct State {
     pub suggestions: suggestions::State,
     pub profiles: profiles::State,
+    pub recs: recs::State,
 }
 
 /// The GitHub repo the updater reads releases from.

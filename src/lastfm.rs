@@ -358,7 +358,7 @@ fn signature(params: &[(&str, &str)], secret: &str) -> String {
     format!("{:x}", h.finalize())
 }
 
-async fn call(http: &reqwest::Client, method: &str, params: &[(&str, &str)], sk: Option<&str>, post: bool) -> anyhow::Result<Value> {
+pub(crate) async fn call(http: &reqwest::Client, method: &str, params: &[(&str, &str)], sk: Option<&str>, post: bool) -> anyhow::Result<Value> {
     let (key, secret) = api()?;
     let mut all = vec![("method", method), ("api_key", key.as_str())];
     all.extend_from_slice(params);

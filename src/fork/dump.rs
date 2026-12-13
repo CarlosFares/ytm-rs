@@ -2,6 +2,9 @@
 //! the raw JSON of Home (and a few continuation pages) and of two owned playlists (with
 //! the continuations their pages name) to `<dir>`, then exits. Read-only calls. It runs
 //! before any window exists. Used to build the parsers against real signed-in data.
+//! `ytm-rs --fork-dump <dir> recs` instead builds Home's ListenBrainz and Last.fm
+//! recommendation shelves (`fork::recs`) from the saved logins and prints them (names
+//! only, never credentials); nothing is written to the cache.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -49,12 +52,48 @@ pub fn run_if_asked(data_dir: &Path) -> bool {
     let dir = std::path::PathBuf::from(args.next().expect("--fork-dump <dir>"));
     std::fs::create_dir_all(&dir).expect("create dump dir");
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
+    let recs = args.next().is_some_and(|a| a == "recs");
     rt.block_on(async {
-        if let Err(e) = dump(data_dir, &dir).await {
+        if recs {
+            if let Err(e) = recs_dump(data_dir).await {
+                eprintln!("recs dump failed: {e:#}");
+            }
+        } else if let Err(e) = dump(data_dir, &dir).await {
             eprintln!("dump failed: {e:#}");
         }
     });
     true
+}
+
+/// Builds and prints the recommendation shelves as the app would.
+async fn recs_dump(data_dir: &Path) -> anyhow::Result<()> {
+    crate::lastfm::init(data_dir);
+    crate::listenbrainz::init(data_dir);
+    let api = Api::new(data_dir);
+    let me = api.account().is_some();
+    eprintln!("signed in: ListenBrainz {}, Last.fm {} (build has a key: {})", crate::listenbrainz::user().is_some(), crate::lastfm::user().is_some(), crate::lastfm::available());
+    if let Some(u) = crate::listenbrainz::user().filter(|_| crate::listenbrainz::server().is_none()) {
+        let url = format!("https://api.listenbrainz.org/1/user/{u}/playlists/createdfor?count=25");
+        let v: Value = crate::proxy::http().get(url).send().await?.json().await?;
+        let list = v["playlists"].as_array().map(Vec::as_slice).unwrap_or_default();
+        eprintln!("created-for playlists on the server: {}", list.len());
+        for p in list.iter().take(8) {
+            let p = &p["playlist"];
+            let patch = &p["extension"]["https://musicbrainz.org/doc/jspf#playlist"]["additional_metadata"]["algorithm_metadata"]["source_patch"];
+            eprintln!("    {:?} patch {patch} id {:?}", p["title"].as_str().unwrap_or_default().split(" for ").next(), p["identifier"].as_str().and_then(|i| i.rsplit('/').next()).map(|i| i.len()));
+        }
+        eprintln!("parsed kinds: {:?}", crate::fork::recs::created_for(&v).iter().map(|k| k.0).collect::<Vec<_>>());
+    }
+    let t0 = std::time::Instant::now();
+    let r = crate::fork::recs::fetch(&api, &crate::proxy::http(), me, crate::unix_secs()).await?;
+    eprintln!("built in {:.1}s", t0.elapsed().as_secs_f32());
+    for s in &r.shelves {
+        eprintln!("{}: {} songs", s.kind, s.tracks.len());
+        for t in s.tracks.iter().take(5) {
+            eprintln!("    {} - {} [{}]", t.artist_line(), t.title, t.id);
+        }
+    }
+    Ok(())
 }
 
 async fn dump(data_dir: &Path, dir: &Path) -> anyhow::Result<()> {

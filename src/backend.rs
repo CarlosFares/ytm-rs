@@ -30,6 +30,8 @@ pub struct UnlikeVersions {
 }
 
 pub enum Req {
+    /// Fork: Home's ListenBrainz and Last.fm recommendations; `refresh` rebuilds them when stale.
+    Recs { refresh: bool },
     /// Fork: an own playlist's recommended songs; `refresh`: the token of the next batch.
     Suggestions { playlist_id: String, refresh: Option<String> },
     /// Home feed, optionally filtered by a mood chip's params.
@@ -192,6 +194,7 @@ impl Req {
     fn name(&self) -> &'static str {
         match self {
             Req::Suggestions { .. } => crate::tr!("fork-suggestions-title"),
+            Req::Recs { .. } => crate::tr!("settings-home"),
             Req::Home(_) | Req::HomeMore(_) => crate::tr!("settings-home"),
             Req::MoreQuickPicks(_) => crate::tr!("nav-quick-picks"),
             Req::Explore(_) => crate::tr!("nav-explore"),
@@ -255,7 +258,7 @@ impl Req {
 
     /// Background requests fail quietly (logged, no toast).
     fn quiet(&self) -> bool {
-        matches!(self, Req::Suggest { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(_) | Req::Lyrics { .. } | Req::Segments { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_))
+        matches!(self, Req::Recs { .. } | Req::Suggest { .. } | Req::Account | Req::Channels | Req::ServerQueue | Req::SongRating { .. } | Req::Art { .. } | Req::Radio { smart: true, .. } | Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } | Req::HomeMore(_) | Req::Lyrics { .. } | Req::Segments { .. } | Req::ArtistPicture { .. } | Req::MusicVideo(_) | Req::LyricsExtras { .. } | Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } | Req::Related { .. } | Req::Reachable | Req::KeptListed { .. } | Req::SongAlbum(_))
     }
 }
 
@@ -584,6 +587,8 @@ pub enum PlaylistChange {
 }
 
 pub enum Resp {
+    /// Fork: answer to `Req::Recs`; `stale`: the shelves should be rebuilt.
+    Recs { recs: Option<crate::fork::recs::Recs>, stale: bool },
     /// Fork: answer to `Req::Suggestions`; `None` when it failed.
     Suggestions { id: String, batch: Option<crate::fork::suggestions::Batch> },
     Home(ytm::HomePage),
@@ -1706,6 +1711,7 @@ impl Backend {
         let (what, quiet) = (req.name(), req.quiet());
         let res: anyhow::Result<Option<Resp>> = async {
             Ok(Some(match req {
+                Req::Recs { refresh } => crate::fork::recs::answer(api, &self.http(), me, &self.data_dir, refresh).await,
                 Req::Suggestions { playlist_id, refresh } => crate::fork::suggestions::answer(api, playlist_id, refresh).await,
                 Req::Home(params) => Resp::Home(ytm::home(api, params.as_deref(), me).await?),
                 Req::HomeMore(token) => Resp::HomeMore(ytm::home_more(api, &token, me).await?),

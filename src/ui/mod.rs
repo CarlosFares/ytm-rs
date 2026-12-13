@@ -17,6 +17,7 @@ mod dev;
 mod dialogs;
 mod find;
 mod fork_profiles;
+mod fork_recs;
 mod fork_suggestions;
 mod hotkeys;
 mod integrations;
