@@ -13,7 +13,7 @@ list current: it is the merge checklist.
 | src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`) |
 | src/backend.rs | `Req::Suggestions` / `Resp::Suggestions`, its `Req::name()` arm and its `handle` arm (`fork::suggestions::answer`) |
 | src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
-| src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp` |
+| src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp`, and `fork.suggestions.clear()` in the account switch |
 | src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
 | .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
 

@@ -99,11 +99,14 @@ pub async fn answer(api: &Api, id: String, refresh: Option<String>) -> Resp {
     Resp::Suggestions { id, batch }
 }
 
+/// Playlists whose suggestions are kept; past this the finished ones are dropped.
+const MAX_LISTS: usize = 32;
+
 /// How long a failed fetch waits before the next try (seconds).
 const RETRY_AFTER: f64 = 60.0;
 
 enum Entry {
-    Loading,
+    Loading(f64),
     Failed(f64),
     Ready(Ready),
 }
@@ -141,11 +144,15 @@ impl State {
     /// Called while the section is on screen: the request for its first batch, once.
     pub fn want(&mut self, id: &str, now: f64) -> Option<Req> {
         match self.lists.get(id) {
-            Some(Entry::Failed(at)) if now - at > RETRY_AFTER => {}
+            // A request that never answered is as good as a failed one.
+            Some(Entry::Failed(at) | Entry::Loading(at)) if now - at > RETRY_AFTER => {}
             Some(_) => return None,
             None => {}
         }
-        self.lists.insert(id.to_owned(), Entry::Loading);
+        if self.lists.len() >= MAX_LISTS {
+            self.lists.retain(|k, e| k == id || matches!(e, Entry::Loading(_)));
+        }
+        self.lists.insert(id.to_owned(), Entry::Loading(now));
         Some(Req::Suggestions { playlist_id: id.to_owned(), refresh: None })
     }
 
@@ -156,8 +163,9 @@ impl State {
         }
     }
 
-    pub fn loading(&self, id: &str) -> bool {
-        matches!(self.lists.get(id), Some(Entry::Loading))
+    /// Waiting for the first batch (not for longer than a retry).
+    pub fn loading(&self, id: &str, now: f64) -> bool {
+        matches!(self.lists.get(id), Some(Entry::Loading(at)) if now - at <= RETRY_AFTER)
     }
 
     /// The Refresh button: the request for the next batch.
@@ -166,6 +174,11 @@ impl State {
         let token = r.next.clone().filter(|_| !r.refreshing)?;
         r.refreshing = true;
         Some(Req::Suggestions { playlist_id: id.to_owned(), refresh: Some(token) })
+    }
+
+    /// The account changed: these were the last one's.
+    pub fn clear(&mut self) {
+        self.lists.clear();
     }
 
     /// `song` was added to playlist `id` from the list.
@@ -177,8 +190,13 @@ impl State {
 
     pub fn on_resp(&mut self, id: &str, batch: Option<Batch>, now: f64) {
         match (batch, self.lists.get_mut(id)) {
-            (Some(b), _) => {
-                self.lists.insert(id.to_owned(), Entry::Ready(Ready { tracks: b.tracks, next: b.next, refreshing: false, added: HashSet::new() }));
+            (Some(b), old) => {
+                // What was added from here stays gone, even if a later batch offers it again.
+                let added = match old {
+                    Some(Entry::Ready(r)) => std::mem::take(&mut r.added),
+                    _ => HashSet::new(),
+                };
+                self.lists.insert(id.to_owned(), Entry::Ready(Ready { tracks: b.tracks, next: b.next, refreshing: false, added }));
             }
             // A refresh that failed keeps the songs on offer and may be tried again.
             (None, Some(Entry::Ready(r))) => r.refreshing = false,
@@ -237,7 +255,7 @@ mod tests {
         let mut s = State::default();
         assert!(s.want("PL1", 0.0).is_some());
         assert!(s.want("PL1", 1.0).is_none(), "asked once");
-        assert!(s.loading("PL1"));
+        assert!(s.loading("PL1", 1.0));
         s.on_resp("PL1", batch(&f["batch"]), 2.0);
         assert_eq!(s.ready("PL1").unwrap().open().count(), 2);
         s.added("PL1", "AAAAAAAAAAA");
@@ -247,7 +265,7 @@ mod tests {
         assert_eq!(t, "FAKE_RELOAD_TOKEN_2");
         assert!(s.refresh("PL1").is_none(), "one refresh at a time");
         s.on_resp("PL1", batch(&f["batch2"]), 3.0);
-        assert_eq!(s.ready("PL1").unwrap().open().count(), 1, "a new batch starts clean");
+        assert_eq!(s.ready("PL1").unwrap().open().count(), 1);
         assert!(s.ready("PL1").unwrap().can_refresh());
     }
 

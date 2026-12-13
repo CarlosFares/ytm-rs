@@ -1291,6 +1291,7 @@ impl App {
         if self.page_list().is_some() || scoped || matches!(self.page, Page::Artist(_) | Page::Library(LibTab::History | LibTab::Uploads)) {
             self.refresh();
         }
+        self.fork.suggestions.clear();
         self.home = None;
         self.home_loading = true;
         self.home_mood = false;

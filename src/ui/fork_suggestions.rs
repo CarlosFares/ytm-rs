@@ -20,8 +20,8 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
     }
     let rows = Rows::new(app, now);
     let (songs, can_refresh, refreshing) = match app.fork.suggestions.ready(id) {
-        Some(r) => (r.open().cloned().collect::<Vec<_>>(), r.can_refresh(), r.refreshing()),
-        None if app.fork.suggestions.loading(id) => {
+        Some(r) => (r.open().collect::<Vec<_>>(), r.can_refresh(), r.refreshing()),
+        None if app.fork.suggestions.loading(id, now) => {
             ui.add_space(26.0);
             ui.label(RichText::new(tr!("fork-suggestions-title")).font(theme::bold(20.0)).color(theme::text()));
             ui.add_space(8.0);
@@ -68,7 +68,7 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
         widgets::skeleton_rows(ui, now, 2);
     }
     if let Some(i) = play {
-        app.actions.push(Action::Play(songs.clone(), i));
+        app.actions.push(Action::Play(songs.iter().map(|t| (*t).clone()).collect(), i));
     }
     if let Some(i) = add {
         let t = songs[i].clone();
