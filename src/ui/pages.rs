@@ -60,6 +60,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             Page::Settings => {}
             Page::Transfer => super::transfer::page(app, ui, now),
             Page::Jam => super::jam::page(app, ui),
+            Page::Replay => crate::fork::replay_ui::page(&mut app.fork.replay, app.backend.data_dir(), &mut app.actions, ui),
         }
         ui.add_space(40.0 + insets[1]);
     });
@@ -912,7 +913,7 @@ fn mood(app: &mut App, ui: &mut Ui, params: &str, now: f64) {
     }
 }
 
-pub(super) fn page_title(ui: &mut Ui, title: &str) {
+pub(crate) fn page_title(ui: &mut Ui, title: &str) {
     ui.add_space(14.0);
     ui.label(RichText::new(title).font(theme::bold(34.0)).color(theme::text()));
 }
@@ -5244,7 +5245,7 @@ pub(super) fn thousands(n: u64) -> String {
 }
 
 /// Small heading above a settings card, with an optional value on the right.
-pub(super) fn section_label(ui: &mut Ui, title: &str, value: Option<&str>) {
+pub(crate) fn section_label(ui: &mut Ui, title: &str, value: Option<&str>) {
     ui.add_space(30.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
     section_heading(ui, rect, title, value);
@@ -5271,7 +5272,7 @@ fn settings_frame() -> egui::Frame {
         .inner_margin(egui::Margin::symmetric(20, 6))
 }
 
-pub(super) fn settings_card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
+pub(crate) fn settings_card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     settings_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         body(ui);
@@ -5318,7 +5319,7 @@ pub(super) fn settings_section(ui: &mut Ui, title: &str, value: Option<&str>, no
 
 /// A settings row: title and description on the left, the control on the right. A search
 /// that doesn't find it leaves it out.
-pub(super) fn setting_row(ui: &mut Ui, title: &str, desc: Option<&str>, control: impl FnOnce(&mut Ui)) {
+pub(crate) fn setting_row(ui: &mut Ui, title: &str, desc: Option<&str>, control: impl FnOnce(&mut Ui)) {
     setting_row_wide(ui, title, desc, 210.0, control);
 }
 
@@ -5366,7 +5367,7 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
     Some(row)
 }
 
-pub(super) fn divider(ui: &mut Ui) {
+pub(crate) fn divider(ui: &mut Ui) {
     // A search has rows left out: each one it shows draws its own.
     if !filtering() {
         divider_line(ui);
@@ -5379,7 +5380,7 @@ fn divider_line(ui: &mut Ui) {
 }
 
 /// On/off switch tinted with the accent.
-pub(super) fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> egui::Response {
+pub(crate) fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> egui::Response {
     let tl = crate::preset::active().app.toggle_look;
     let [tw, th] = tl.size.unwrap_or([44.0, 26.0]);
     let (rect, mut resp) = ui.allocate_exact_size(vec2(tw, th), Sense::click());

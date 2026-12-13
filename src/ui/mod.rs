@@ -80,6 +80,12 @@ use dev::{dev_screenshot, dev_var};
 use dialogs::text_field;
 pub use queue::Repeat;
 
+/// Pieces of the UI the fork's pages build on.
+pub mod fork_kit {
+    pub(crate) use super::pages::{divider, page_title, section_label, setting_row, settings_card, toggle};
+    pub(crate) use super::widgets::pill;
+}
+
 #[derive(Clone, PartialEq, Hash, Debug)]
 pub enum Page {
     Home,
@@ -98,6 +104,8 @@ pub enum Page {
     Transfer,
     /// Listen together.
     Jam,
+    /// Local listening stats (fork).
+    Replay,
 }
 
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
@@ -719,6 +727,8 @@ pub struct App {
     /// does a long one pick up where it was left.
     picked: bool,
     queue: Queue,
+    /// The fork's own state (src/fork).
+    fork: crate::fork::ForkState,
     generation: u64,
     /// Monotonic counter for assigning play and staged-gapless generation numbers without collisions.
     gen_counter: u64,
@@ -1344,6 +1354,7 @@ impl App {
                 Some("one") => Repeat::One,
                 _ => Repeat::Off,
             }),
+            fork: Default::default(),
             generation: 0,
             gen_counter: 0,
             staged: None,
@@ -1633,6 +1644,7 @@ impl App {
             Ok("settings") => app.go(Page::Settings),
             Ok("transfer") => app.go(Page::Transfer),
             Ok("jam") => app.go(Page::Jam),
+            Ok("replay") => app.go(Page::Replay),
             Ok(p) if p.starts_with("album:") => app.go(Page::Album(p[6..].to_owned())),
             Ok(p) if p.starts_with("mood:") => app.go(Page::Mood(p[5..].to_owned())),
             Ok(p) if p.starts_with("artist:") => app.go(Page::Artist(p[7..].to_owned())),
@@ -2098,6 +2110,15 @@ impl App {
         }));
     }
 
+    /// Fork: log what's heard for Replay (src/fork/listen_log.rs).
+    fn fork_listen_tick(&mut self) {
+        let paused = self.fork.replay.paused(self.backend.data_dir());
+        let dur = self.audio.status.duration().map_or(0, |d| d.as_secs() as u32);
+        let mut tr = std::mem::take(&mut self.fork.tracker);
+        crate::fork::listen_log::feed(&mut tr, self.backend.data_dir(), paused, self.generation, self.heard_song(), self.playing() && !self.buffering, dur);
+        self.fork.tracker = tr;
+    }
+
     fn toast(&mut self, msg: impl Into<String>) {
         let msg = without_urls(msg.into());
         if !self.pending_unlikes().is_empty() {
@@ -2440,6 +2461,7 @@ impl eframe::App for App {
         self.sync_discord(ctx);
         self.sync_song_notification(ctx);
         self.sync_scrobbles();
+        self.fork_listen_tick();
         self.sync_server_queue(refocused, now);
         self.tick_updates(ctx, now);
         let np = widgets::NowPlaying {
@@ -3125,6 +3147,9 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.settle_now();
+        if let Some(r) = self.fork.tracker.finish() {
+            crate::fork::listen_log::append(self.backend.data_dir(), &r);
+        }
         if let (Some(bg), Some(gl)) = (&self.bg, gl) {
             bg.destroy(gl);
             crate::shader::destroy_glass(gl);
