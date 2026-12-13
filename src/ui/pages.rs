@@ -60,7 +60,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             Page::Settings => {}
             Page::Transfer => super::transfer::page(app, ui, now),
             Page::Jam => super::jam::page(app, ui),
-            Page::Replay => crate::fork::replay_ui::page(&mut app.fork.replay, app.backend.data_dir(), &mut app.actions, ui),
+            Page::Replay => super::fork_replay::page(app, ui),
         }
         ui.add_space(40.0 + insets[1]);
     });
