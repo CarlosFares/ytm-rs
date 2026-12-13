@@ -2,6 +2,20 @@
 //! `git pull upstream main` only ever has to merge the few one-line hooks
 //! listed in docs/FORK.md.
 
-/// The fork's binary is built from source and must never be replaced by an
-/// upstream release, so the self-updater stays off.
-pub const NO_SELF_UPDATE: bool = true;
+/// Kill switch for the self-updater (see `updatable()` in ui/mod.rs). The updater
+/// reads the fork's own releases (`REPO`), built daily by
+/// .github/workflows/fork-release.yml, never upstream's.
+pub const NO_SELF_UPDATE: bool = false;
+
+/// `REPO` as a literal, for `concat!` (which can't take a const).
+#[macro_export]
+macro_rules! fork_repo {
+    () => {
+        "CarlosFares/ytm-rs"
+    };
+}
+
+
+/// The GitHub repo the updater reads releases from.
+#[allow(dead_code)]
+pub const REPO: &str = fork_repo!();
