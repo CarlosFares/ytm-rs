@@ -107,7 +107,7 @@ impl Archetype {
     /// after 22:00 and before 05:00 a Night Owl, 40% before noon an Early Bird.
     pub fn pick(top_share: u64, variety: Option<u32>, burst: u32, new_pct: Option<u32>, parts: &[u64; 4]) -> Archetype {
         let total: u64 = parts.iter().sum();
-        let share = |p: Part| if total == 0 { 0 } else { parts[p as usize] * 100 / total };
+        let share = |p: Part| (parts[p as usize] * 100).checked_div(total).unwrap_or(0);
         if top_share >= LOYAL_SHARE || variety.is_some_and(|v| v < LOYAL_VARIETY) {
             Archetype::Loyalist
         } else if burst >= DIVER_PLAYS {

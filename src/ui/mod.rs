@@ -87,7 +87,7 @@ pub use queue::Repeat;
 
 /// Pieces of the UI the fork's pages build on.
 pub mod fork_kit {
-    pub(crate) use super::pages::{page_title, section_label, setting_row, settings_card};
+    pub(crate) use super::pages::{page_title, section_label};
     pub(crate) use super::widgets::{icon_at, paint_cover, paint_remote, pill};
 }
 

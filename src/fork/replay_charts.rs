@@ -105,7 +105,7 @@ impl BarsView {
             .step_by(step)
             .map(|i| (i, if n <= 8 { weekday_short(insights::weekday_of(bars[i].day)).to_owned() } else { date_text(bars[i].day) }))
             .collect();
-        let peak = bars.iter().enumerate().filter(|(_, b)| b.secs > 0 && b.secs == max).next_back().map(|(i, b)| (i, duration_text(b.secs)));
+        let peak = bars.iter().enumerate().rfind(|(_, b)| b.secs > 0 && b.secs == max).map(|(i, b)| (i, duration_text(b.secs)));
         Self { fracs, axis, peak, weekly }
     }
 }
