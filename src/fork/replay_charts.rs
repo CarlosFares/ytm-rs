@@ -196,7 +196,7 @@ fn arc(c: egui::Pos2, r: f32, a0: f32, a1: f32) -> Vec<egui::Pos2> {
 }
 
 pub fn donut(ui: &mut Ui, w: f32, v: &DonutView, accent: Color32, prog: f32) {
-    let rect = card(ui, vec2(w, 292.0), None);
+    let rect = card(ui, vec2(w, 300.0), None);
     card_title(ui, rect, crate::tr!("replay-chart-donut"), accent);
     let c = pos2(rect.left() + PAD + 96.0, rect.center().y + 14.0);
     let (r, thick) = (82.0, 24.0);
@@ -252,10 +252,10 @@ impl ClockView {
 }
 
 pub fn clock(ui: &mut Ui, w: f32, v: &ClockView, accent: Color32, prog: f32) {
-    let rect = card(ui, vec2(w, 292.0), None);
+    let rect = card(ui, vec2(w, 300.0), None);
     card_title(ui, rect, crate::tr!("replay-chart-clock"), accent);
     let c = pos2(rect.center().x, rect.center().y + 16.0);
-    let (r0, rmax) = (42.0, 100.0);
+    let (r0, rmax) = (46.0, 106.0);
     let p = ui.painter();
     p.circle_stroke(c, r0 - 2.0, Stroke::new(1.0, theme::glass_panel(0.08)));
     let step = std::f32::consts::TAU / 24.0;

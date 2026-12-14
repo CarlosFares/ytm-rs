@@ -12,7 +12,7 @@ replay-artists = Artists
 replay-top-songs = Top songs
 replay-top-artists = Top artists
 replay-empty-title = Nothing to replay yet
-replay-empty = Songs you listen to for at least 10 seconds show up here.
+replay-empty = Play something you love and this page starts to fill in.
 replay-top-artist = Your #1 artist
 replay-share = { $percent }% of your listening
 replay-unit-d = d
@@ -94,8 +94,13 @@ replay-streak-ended = Ending { $date }
 replay-streak-of = of { $days } days
 
 # Highlights
-replay-fact-streak = Longest streak
-replay-fact-days = { $count } days in a row
+replay-fact-new = New to you
+replay-fact-new-artists =
+    { $count ->
+        [one] One new artist
+       *[other] { $count } new artists
+    }
+replay-fact-new-sub = Artists you had never played before
 replay-fact-binge = Biggest day
 replay-fact-song = Your #1 song
 replay-fact-song-first = First played { $date }

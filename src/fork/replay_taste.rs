@@ -285,21 +285,21 @@ fn firsts(ui: &mut Ui, cw: f32, v: &TasteView, accent: Color32) {
 
 /// The identity banner: your archetype, big, with the other five beneath it.
 pub fn banner(ui: &mut Ui, w: f32, a: Archetype, accent: Color32, prog: f32) {
-    let rect = card(ui, vec2(w, 178.0), Some(accent));
+    let rect = card(ui, vec2(w, 214.0), Some(accent));
     let c = pos2(rect.right() - 120.0, rect.center().y);
     for (r, al) in [(120.0, 0.05), (84.0, 0.09), (50.0, 0.16)] {
         ui.painter().circle_filled(c, r * prog.max(0.01), theme::with_alpha(accent, al));
     }
     let x = rect.left() + 30.0;
     let p = ui.painter();
-    p.text(pos2(x, rect.top() + 32.0), Align2::LEFT_CENTER, crate::tr!("replay-arch-label").to_uppercase(), theme::bold(12.0), accent);
-    p.text(pos2(x, rect.top() + 78.0), Align2::LEFT_CENTER, arch_name(a), theme::bold(52.0), theme::text());
-    wrapped(ui, pos2(x, rect.top() + 110.0), arch_line(a), theme::regular(15.0), theme::text(), (w - 60.0).min(560.0));
+    p.text(pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, crate::tr!("replay-arch-label").to_uppercase(), theme::bold(12.0), accent);
+    p.text(pos2(x, rect.top() + 80.0), Align2::LEFT_CENTER, arch_name(a), theme::bold(52.0), theme::text());
+    wrapped(ui, pos2(x, rect.top() + 118.0), arch_line(a), theme::regular(15.0), theme::text(), (w - 60.0).min(520.0));
     if w >= 640.0 {
         let mut cx = x;
         for b in ARCHETYPES {
             let g = ui.painter().layout_no_wrap(arch_name(b).to_owned(), theme::semibold(12.0), theme::text_dim());
-            let chip = Rect::from_min_size(pos2(cx, rect.bottom() - 36.0), vec2(g.size().x + 22.0, 24.0));
+            let chip = Rect::from_min_size(pos2(cx, rect.bottom() - 40.0), vec2(g.size().x + 22.0, 24.0));
             let on = b == a;
             ui.painter().rect_filled(chip, 12.0, if on { accent } else { theme::glass(0.08) });
             let ink = if on { theme::on_fill(accent) } else { theme::text_dim() };
@@ -312,14 +312,14 @@ pub fn banner(ui: &mut Ui, w: f32, a: Archetype, accent: Color32, prog: f32) {
 /// The page's last word: the archetype again, a one-line summary, and your top three
 /// artists' pictures overlapping at the side.
 pub fn closing(ui: &mut Ui, w: f32, a: Archetype, summary: &str, artists: &[ArtistCard], accent: Color32, prog: f32) {
-    let rect = card(ui, vec2(w, 236.0), Some(accent));
+    let rect = card(ui, vec2(w, 214.0), Some(accent));
     ui.painter().rect_filled(rect, theme::corner(20.0), theme::with_alpha(accent, 0.07));
     let x = rect.left() + 32.0;
     let room = if w >= 640.0 { w - 64.0 - 250.0 } else { w - 64.0 };
     let p = ui.painter();
-    p.text(pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, crate::tr!("replay-closing-label").to_uppercase(), theme::bold(12.0), accent);
-    p.text(pos2(x, rect.top() + 82.0), Align2::LEFT_CENTER, crate::tr!("replay-closing-you", name = arch_name(a)), theme::bold(34.0), theme::text());
-    wrapped(ui, pos2(x, rect.top() + 118.0), summary, theme::regular(15.5), theme::text(), room);
+    p.text(pos2(x, rect.top() + 50.0), Align2::LEFT_CENTER, crate::tr!("replay-closing-label").to_uppercase(), theme::bold(12.0), accent);
+    p.text(pos2(x, rect.top() + 96.0), Align2::LEFT_CENTER, crate::tr!("replay-closing-you", name = arch_name(a)), theme::bold(34.0), theme::text());
+    wrapped(ui, pos2(x, rect.top() + 130.0), summary, theme::regular(15.5), theme::text(), room);
     if w >= 640.0 {
         let d = 118.0;
         let base = pos2(rect.right() - 36.0 - d / 2.0, rect.center().y);

@@ -236,8 +236,8 @@ impl View {
             (percent >= 2).then(|| crate::tr!("replay-song-share", title = x.title.as_str(), percent = percent))
         });
         let mut facts = Vec::new();
-        if ins.streaks.best >= 2 {
-            facts.push(Fact { label: crate::tr!("replay-fact-streak"), big: crate::tr!("replay-fact-days", count = ins.streaks.best), sub: crate::tr!("replay-streak-ended", date = charts::date_text(ins.streaks.best_end)) });
+        if let Some(d) = ins.taste.discovery.as_ref().filter(|d| d.new_artists > 0) {
+            facts.push(Fact { label: crate::tr!("replay-fact-new"), big: crate::tr!("replay-fact-new-artists", count = d.new_artists), sub: crate::tr!("replay-fact-new-sub").to_owned() });
         }
         if let Some(b) = ins.binge.as_ref().filter(|b| b.secs >= 600) {
             facts.push(Fact { label: crate::tr!("replay-fact-binge"), big: duration_text(b.secs), sub: charts::date_text(b.day) });
@@ -1038,7 +1038,7 @@ mod tests {
             if day % 13 == 5 {
                 continue;
             }
-            let n = 3 + next(9);
+            let n = 8 + next(18);
             for k in 0..n {
                 let hour = if next(10) < 6 { 21 + next(4) } else { 8 + next(12) };
                 // New artists appear only in the last three weeks.
