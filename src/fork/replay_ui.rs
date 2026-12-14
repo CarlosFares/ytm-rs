@@ -1057,7 +1057,7 @@ mod tests {
     }
 
     /// Writes target/replay-preview-*.png (drawn on the CPU, no window):
-    /// `cargo test --lib preview -- --ignored`.
+    /// `cargo test preview -- --ignored`.
     #[test]
     #[ignore = "writes the preview pictures"]
     fn preview() {

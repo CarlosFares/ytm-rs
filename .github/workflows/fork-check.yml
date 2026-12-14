@@ -40,7 +40,7 @@ jobs:
 
       # The raster tests that draw a page on the CPU (they are #[ignore]d in the plain run).
       - name: Draw previews
-        run: cargo test --locked --lib preview -- --ignored
+        run: cargo test --locked preview -- --ignored
 
       - name: Previews
         if: always()

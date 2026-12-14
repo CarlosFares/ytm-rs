@@ -61,7 +61,7 @@ without them its shelves are left out.
 seconds) and the sums for the lists; `insights.rs` is the rest of the math (clock, heatmap,
 timeline, streaks, taste, archetype), pure and tested; `replay_ui.rs` (page, tabs, view
 building), `replay_charts.rs` and `replay_taste.rs` draw it. Everything is summed on a thread
-when the page opens or the period changes; a frame only paints. `cargo test --lib preview --
+when the page opens or the period changes; a frame only paints. `cargo test preview --
 --ignored` draws the page to `target/replay-preview-*.png` (run by .github/workflows/fork-check.yml,
 which also covers any `ci/*` branch: push one to check a change, read the PNGs from the run's
 artifact, delete the branch).
