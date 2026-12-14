@@ -183,6 +183,24 @@ pub fn background_clock(app: &mut App, now: f64) {
     }
 }
 
+/// Whether the pages and player bar move on their own while a song plays, beyond its
+/// progress line and time: a drifting or music-swelling background, or the bar's
+/// spinning record or thumbnail. Without, browsing needs far fewer frames.
+pub fn browse_moves(app: &App) -> bool {
+    use crate::preset::BgMode;
+    let look = app.look();
+    if look.chrome.disc_secs.is_some() || look.chrome.thumb_disc_secs.is_some() {
+        return true;
+    }
+    if app.flat_bg || app.bg.is_none() || crate::backdrop::shows() || !matches!(page_mode(look), BgMode::Kawarp | BgMode::CoverFullbleed) {
+        return false;
+    }
+    // As `background_clock` and `background` move it.
+    let b = &look.background;
+    let drifts = app.anim_bg && matches!(b.mode, BgMode::Kawarp | BgMode::CoverFullbleed) && b.speed > 0.0 && app.bg_speed > 0.0;
+    drifts || (app.reactive_bg && b.reactive > 0.0)
+}
+
 /// The background's flat colour, under its art and gradients.
 pub fn base_color(app: &App) -> Color32 {
     // The listener's colour, else a theme file's background, else the theme's own.
@@ -235,9 +253,13 @@ pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
         painter.rect_filled(screen, 0.0, if light { Color32::from_white_alpha(40) } else { Color32::from_black_alpha(40) });
         return;
     }
-    painter.rect_filled(screen, 0.0, base_color(app));
     let art = matches!(mode, BgMode::Kawarp | BgMode::CoverStatic | BgMode::CoverFullbleed);
-    if let Some(bg) = app.bg.as_ref().filter(|_| art) {
+    let bg = app.bg.as_ref().filter(|_| art);
+    // The art is drawn opaque over all of it (alpha 1): the colour would never show.
+    if bg.is_none() {
+        painter.rect_filled(screen, 0.0, base_color(app));
+    }
+    if let Some(bg) = bg {
         let blend = theme::ease_in_out(((now - app.art_changed - b.crossfade_delay as f64) / b.crossfade_secs.max(0.05) as f64) as f32);
         if blend < 1.0 {
             // The crossfade to new art finishes even while paused.
@@ -719,7 +741,8 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     // Each card is 6 pt and the gap egui leaves below its row, then the card: the transfer's
     // 58 pt, the update's 52.
     let card_h = |h: f32| 6.0 + ui.spacing().item_spacing.y + h;
-    let bottom_h = nav_h + 8.0 + if transferring { card_h(58.0) } else { 0.0 } + if ready.is_some() { card_h(52.0) } else { 0.0 };
+    let divider_h = if item.hide_divider { 0.0 } else { 1.0 + 16.0 + ui.spacing().item_spacing.y };
+    let bottom_h = nav_h + 8.0 + divider_h + if transferring { card_h(58.0) } else { 0.0 } + if ready.is_some() { card_h(52.0) } else { 0.0 };
     let list_h = (ui.available_height() - bottom_h).max(0.0);
     let bars = if t > 0.0 { egui::scroll_area::ScrollBarVisibility::AlwaysHidden } else { egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded };
     ui.allocate_ui(vec2(ui.available_width(), list_h), |ui| {
@@ -765,7 +788,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 custom => custom.to_owned(),
             };
             ui.painter().text(head.left_top(), Align2::LEFT_TOP, label, theme::semibold(11.5), theme::with_alpha(theme::text_faint(), a));
-            if item.playlists_plus {
+            if item.playlists_plus && !collapsed {
                 let plus = Rect::from_center_size(pos2(head.right() - 10.0, head.top() + 7.0), Vec2::splat(22.0));
                 let resp = named(ui.interact(plus, ui.scope_id().with("new-playlist"), Sense::click()), crate::tr!("ui-new-playlist")).on_hover_text(crate::tr!("ui-new-playlist")).on_hover_cursor(egui::CursorIcon::PointingHand);
                 let color = if resp.hovered() { theme::text() } else { theme::text_faint() };
@@ -899,6 +922,12 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
             }
         });
     });
+    if !item.hide_divider {
+        ui.add_space(8.0);
+        let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(line, 0.0, theme::glass(0.08));
+        ui.add_space(8.0);
+    }
     let mut restart = false;
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         nav(ui, icon::SETTINGS, crate::tr!("settings-title"), Page::Settings, app.settings_open, &mut go_to);
@@ -3026,7 +3055,7 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                 None => queue_state.is_mixed(&t.id).then(|| crate::tr!("settings-smart-shuffle").to_owned()),
             };
             let remove = own_row(entry).map(widgets::PlaylistRemove::Queued);
-            let o = widgets::RowOpts { current, added, remove, queue_remove, selected: picking.then(|| queue_state.sel.rows.contains(&i)), ..rows.opts(liked, t, None, false) };
+            let o = widgets::RowOpts { current, added, remove, queue_remove, selected: picking.then(|| queue_state.sel.rows.contains(&i)), hidden: app.hidden_tracks.contains(&t.id), ..rows.opts(liked, t, None, false) };
             let resp = widgets::track_row(ui, t, &o, acts);
             if resp.clicked() {
                 if picking || mods.command || mods.shift {
@@ -3150,7 +3179,9 @@ pub(super) fn toast_hovered(ctx: &egui::Context) -> bool {
     }))
 }
 
-pub fn toast(app: &mut App, ctx: &egui::Context, now: f64) {
+/// Timed by `super::clock`, as the toast's time runs out in `logic`.
+pub fn toast(app: &mut App, ctx: &egui::Context) {
+    let now = super::clock();
     let Some((msg, shown)) = &app.toast else { return };
     if *shown < 0.0 {
         return;

@@ -50,6 +50,7 @@ mod media;
 mod model;
 mod node;
 mod notify;
+mod occluded;
 mod open;
 mod opus;
 mod playlist_export;

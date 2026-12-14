@@ -9,12 +9,12 @@ list current: it is the merge checklist.
 | src/main.rs | `mod fork;` |
 | src/ui/mod.rs | `updatable()` returns false when `fork::NO_SELF_UPDATE` (kill switch, now false) |
 | src/update.rs | `ALL_RELEASES`, `BY_TAG`, `RELEASES` use `crate::fork_repo!()` (the fork's repo) instead of grapedjuice/ytm-rs |
-| src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`, off with the Settings switch) |
+| src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf_with()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`, off with the Settings switch) on top of upstream's opt-in `include_videos` (Show music videos on Home, which also keeps video cards) |
 | src/backend.rs | `Req::Suggestions` / `Resp::Suggestions`, its `Req::name()` arm and its `handle` arm (`fork::suggestions::answer`) |
 | src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
 | src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp`, and `fork.suggestions.clear()` in the account switch |
 | src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
-| src/ui/mod.rs | `mod fork_profiles;`; `fork_profile_tick()` before `sync_tempo()` in the frame; `save`: `let fork_live = self.fork_profile_hide();` first and `self.fork_profile_show(fork_live);` last (writes the listener's own audio settings, not a profile's) |
+| src/ui/mod.rs | `mod fork_profiles;`; `fork_profile_tick()` before `sync_tempo()` in the frame; `save` (which calls `save_to`): `let fork_live = self.fork_profile_hide();` first and `self.fork_profile_show(fork_live);` after `save_to` (writes the listener's own audio settings, not a profile's) |
 | src/ui/playback.rs | `start_current`: `self.fork_profile_switch();` after `let Some(track)`; `on_gapless_advanced`: same after `self.generation = generation;` |
 | src/ui/shell.rs | player bar: `speed_w` adds `fork_profiles::bar_width(app)`, and the badge is drawn after the speed button (`fork_profiles::badge`) |
 | src/backend.rs | `Req::Recs` / `Resp::Recs`, its `Req::name()` arm, its `quiet()` entry and its `handle` arm (`fork::recs::answer`) |
@@ -22,22 +22,22 @@ list current: it is the merge checklist.
 | src/ui/responses.rs | `Resp::Recs` arm in `on_resp` |
 | src/ui/pages.rs | `song_grid` is `pub(super)`; `home()` calls `fork_recs::section` after the feed's shelves |
 | src/lastfm.rs | `call` is `pub(crate)` (read-only Last.fm calls from `fork::recs`) |
-| src/ui/mod.rs | Replay: `Page::Replay` variant, `fork_listen_tick()` after `sync_scrobbles`, flush in `on_exit`, `replay` deep link, `mod fork_replay;`, `fork_kit` re-exports (`page_title`, `section_label`, `setting_row`, `settings_card`, `pill`, `icon_at`, `paint_cover`, `paint_remote`); `App::fork` also holds `tracker` and `replay` |
+| src/ui/mod.rs | Replay: `Page::Replay` variant, `fork_listen_tick()` after `sync_scrobbles`, flush in `on_exit` (after `settle_now`), `replay` deep link, `mod fork_replay;`, `fork_kit` re-exports (`page_title`, `section_label`, `setting_row`, `settings_card`, `pill`, `icon_at`, `paint_cover`, `paint_remote`); `App::fork` also holds `tracker` and `replay` |
 | src/ui/pages.rs | Replay: `Page::Replay` dispatch arm (calls `fork_replay::page`, src/ui/fork_replay.rs: asks `Req::ArtistPicture` once per artist, answers kept in `artist_pics`); `page_title`, `section_label`, `settings_card`, `setting_row`, `divider`, `toggle` are `pub(crate)` |
 | src/ui/shell.rs | Replay: sidebar `nav(...)` row |
 | src/ui/mod.rs | Settings: `mod fork_settings;`, `fork: crate::fork::State::load(get)` (instead of `Default`), `self.fork.settings.save(...)` in `save` |
 | src/ui/pages.rs | `settings_tab` General: `super::fork_settings::section(app, ui);` after `settings_home` |
 | src/ui/shell.rs | Replay's sidebar `nav(...)` and the `replay` deep link only with `fork.settings.replay_page` |
 | src/lastfm.rs | `signature` is `pub(crate)` (fork test of request signing) |
-| .github/workflows/fork-release.yml | fork-only: daily rebase + release (not an upstream file) |
+| .github/workflows/fork-release.yml | fork-only: daily merge + release (not an upstream file) |
 
 ## How updates work
 
 The in-app updater reads releases of `CarlosFares/ytm-rs` (`fork_repo!`), not upstream's.
 `.github/workflows/fork-release.yml` runs daily (06:17 UTC), on demand, and on pushes to
-`carl` that touch the app. It rebases `carl` on `upstream/main` (a conflict fails the job
-and emails Carl; fix by rebasing by hand and pushing), runs clippy and tests, builds on
-ubuntu-22.04, pushes the rebased branch, and publishes release `v<Cargo version>.<UTC
+`carl` that touch the app. It merges `upstream/main` into `carl` (a conflict fails the job
+and emails Carl; fix by merging by hand and pushing), runs clippy and tests, builds on
+ubuntu-22.04, pushes the merged branch, and publishes release `v<Cargo version>.<UTC
 yyyymmddHHMM>` with the install and portable Linux tarballs. It does nothing if `carl` is
 already what the newest fork release was built from. The newest 10 releases are kept.
 That version sorts newer than every upstream release in `update::newer` and is not a

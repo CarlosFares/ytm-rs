@@ -1,9 +1,9 @@
 name: Fork release
 
-# Carl's fork: keeps `carl` rebased on upstream main and publishes a Linux release of it,
+# Carl's fork: keeps `carl` merged with upstream main and publishes a Linux release of it,
 # which the fork's updater (src/update.rs, src/fork/mod.rs) installs. Daily, on demand, and
 # when the app's code on carl changes. Nothing is built if carl is already what the latest
-# fork release was built from. A rebase conflict fails the job (GitHub emails the owner).
+# fork release was built from. A merge conflict fails the job (GitHub emails the owner).
 # Version: <Cargo.toml version>.<UTC yyyymmddHHMM>, e.g. 0.4.2.202612140600: newer than
 # every upstream version, not a nightly, and fork releases sort by date. Only the newest
 # few releases are kept.
@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 0
           ssh-key: ${{ secrets.FORK_DEPLOY_KEY }}
 
-      - name: Rebase on upstream
+      - name: Merge upstream
         id: sync
         run: |
           git config user.name "github-actions[bot]"
@@ -55,9 +55,9 @@ jobs:
           git fetch --no-tags upstream main
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo "carl already contains upstream/main"
-          elif ! git rebase upstream/main; then
-            git rebase --abort
-            echo "::error::Rebasing carl on upstream/main conflicts: resolve it by hand."
+          elif ! git merge --no-edit upstream/main; then
+            git merge --abort
+            echo "::error::Merging upstream/main into carl conflicts: resolve it by hand."
             exit 1
           fi
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -137,8 +137,8 @@ jobs:
           chmod 755 "out/$dir/ytm-rs"
           tar -czf "out/$dir.tar.gz" -C out "$dir"
 
-      # Tests passed: publish the rebased branch, but only if nobody pushed meanwhile.
-      - name: Push the rebased branch
+      # Tests passed: publish the merged branch, but only if nobody pushed meanwhile.
+      - name: Push the merged branch
         if: steps.check.outputs.skip != 'true' && steps.sync.outputs.head != steps.sync.outputs.orig
         run: git push --force-with-lease=carl:${{ steps.sync.outputs.orig }} origin HEAD:refs/heads/carl
 

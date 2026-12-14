@@ -51,7 +51,7 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, rows: &Rows, now: f64) {
             continue;
         }
         let mut hidden = false;
-        song_grid(ui, rows, &app.liked, &mut app.actions, &format!("fork-recs-{}", shelf.kind), label, None, &shelf.tracks, ROWS, false, Some(&mut hidden));
+        song_grid(ui, rows, &app.liked, &mut app.actions, &format!("fork-recs-{}", shelf.kind), label, None, &shelf.tracks, ROWS, true, false, Some(&mut hidden));
         if hidden {
             hide = Some(label);
         }

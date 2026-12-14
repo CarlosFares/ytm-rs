@@ -14,6 +14,9 @@ use crate::model::Track;
 use super::queue::{Entry, QueueFill};
 use super::{App, PlayingAs, Repeat, Session, Sleep, StagedNext, VideoChoice, jam, lyric_prefs, widgets};
 
+/// How long a SponsorBlock skip takes to show in the position: no second one meanwhile.
+const SKIP_SETTLE: Duration = Duration::from_millis(1500);
+
 enum Start {
     Usual,
     Swap,
@@ -487,7 +490,7 @@ impl App {
         self.set_sleep(None);
         // At the end of what has come of a playlist still loading, `advance` marks the queue
         // to play on when the rest arrives: not while asleep, so this song waits instead.
-        if !self.repeats_one() && !self.queue.advance() {
+        if !self.repeats_one() && !self.advance_skipping_hidden() {
             self.queue.started();
         }
         self.playing_as = None;
@@ -709,8 +712,9 @@ impl App {
         let shown = carried.clone().unwrap_or_else(|| track.clone());
         self.audio.status.duration_ms.store(shown.duration.map_or(0, |d| d as u64 * 1000), Ordering::Relaxed);
         // A song running into the next crossfades (so does Next, when that's switched
-        // on); going back or picking a song cuts over.
-        self.audio.send(if self.handoff && from.is_zero() { AudioCmd::Handoff } else { AudioCmd::Stop });
+        // on); going back or picking a song cuts over. A jam's guest starts the next
+        // song where the host is in it, a little past its start.
+        self.audio.send(if self.handoff && (from.is_zero() || self.jam.guest()) { AudioCmd::Handoff } else { AudioCmd::Stop });
         self.audio.send(AudioCmd::Warm);
         self.buffering = true;
         self.seek_drag = None;
@@ -891,18 +895,9 @@ impl App {
         self.gen_counter
     }
 
-    /// What track gapless handoff should stage after the current song. Returns `None` at
-    /// the end of a playlist still loading (`queue.fill.is_some()`), where `Queue::advance`
-    /// waits for more tracks instead of wrapping on Repeat All.
+    /// What track gapless handoff should stage after the current song (`Queue::gapless_next`).
     fn gapless_next(&self, repeat_one: bool) -> Option<&Track> {
-        let track = if repeat_one {
-            self.current()
-        } else if self.queue.fill.is_some() && self.queue.at_end() {
-            None
-        } else {
-            self.queue.upcoming()
-        }?;
-        (!(self.hide_explicit && track.explicit)).then_some(track)
+        self.queue.gapless_next(repeat_one, &self.hidden_tracks)
     }
 
     /// Stage the next track's decoder ahead of the current song's end for gapless handoff.
@@ -986,6 +981,8 @@ impl App {
             }
             return;
         };
+        // The staged song is never a hidden one (`gapless_next`, `sync_staged`): the queue
+        // steps onto what the audio now plays.
         if !staged.repeat_one && !self.queue.advance() {
             self.stop_untracked_gapless();
             return;
@@ -1041,10 +1038,32 @@ impl App {
         hidden
     }
 
-    /// Repeat One replays the song, unless it's an explicit one left to finish when those
-    /// were hidden.
+    /// Repeat One replays the song, unless it's hidden, or an explicit one left to finish
+    /// when those were hidden.
     pub(super) fn repeats_one(&self) -> bool {
-        self.queue.repeat == Repeat::One && !self.current().is_some_and(|t| self.hide_explicit && t.explicit)
+        self.queue.repeats_one(&self.hidden_tracks)
+    }
+
+    /// Speakers are looked for while they may be wanted: the music plays on them (or
+    /// reconnects to them), or the "Play on" menu was up a moment ago. Otherwise the mDNS
+    /// listener stops: it wakes for every device announcing itself on the network, all day.
+    pub(super) fn sync_speaker_search(&mut self, ctx: &egui::Context) {
+        // Long enough that the menu opened again soon still has its speakers listed.
+        const KEEP: Duration = Duration::from_secs(30);
+        // Played on, they're kept looked for (the audio thread started it), and a while
+        // after the music comes back here.
+        if self.destination.is_remote() {
+            self.speakers_wanted = Some(std::time::Instant::now());
+            return;
+        }
+        let Some(at) = self.speakers_wanted else { return };
+        let left = KEEP.saturating_sub(at.elapsed());
+        if left.is_zero() {
+            crate::destination::stop_looking();
+            self.speakers_wanted = None;
+        } else {
+            ctx.request_repaint_after(left);
+        }
     }
 
     /// Applies Settings › Playback › Find speakers on your network: on, speakers are looked
@@ -1055,6 +1074,7 @@ impl App {
         destination::set_allowed(self.local_network);
         if self.local_network {
             destination::discover();
+            self.speakers_wanted = Some(std::time::Instant::now());
         } else if self.destination.is_remote() {
             self.destination = Destination::default();
             self.destination_name.clear();
@@ -1078,6 +1098,36 @@ impl App {
         if self.logged_in {
             self.backend.request(Req::Library);
         }
+    }
+
+    /// Settings › Music videos › Show music videos on Home: re-fetch Home with or without
+    /// music videos, and strip any already shown when turned off.
+    pub(super) fn set_home_videos(&mut self) {
+        // Its next page would be the old feed's: the new Home brings its own.
+        if let Some(h) = &mut self.home {
+            h.continuation = None;
+        }
+        if !self.home_videos
+            && let Some(h) = &mut self.home
+        {
+            for s in &mut h.shelves {
+                match &mut s.kind {
+                    crate::model::ShelfKind::Cards(cards) => {
+                        cards.retain(|c| !matches!(&c.target, crate::model::Target::Song(t) if t.has_video()));
+                    }
+                    crate::model::ShelfKind::Songs { tracks, .. } => {
+                        tracks.retain(|t| !t.has_video());
+                    }
+                }
+            }
+            h.shelves.retain(|s| match &s.kind {
+                crate::model::ShelfKind::Cards(cards) => !cards.is_empty(),
+                crate::model::ShelfKind::Songs { tracks, .. } => !tracks.is_empty(),
+            });
+        }
+        super::HomeCache::store(self.backend.data_dir(), None);
+        self.home_mood = false;
+        self.request_home(None);
     }
 
     /// Settings › Song info: what's on screen is asked for again in the new language.
@@ -1117,13 +1167,18 @@ impl App {
 
     /// Jump over a SponsorBlock segment once playback is inside it; one that runs to the
     /// end finishes the song. A guest in a jam follows the host, who does the skipping.
-    pub(super) fn skip_segments(&mut self, ctx: &egui::Context, now: f64) {
+    pub(super) fn skip_segments(&mut self, ctx: &egui::Context) {
         if !self.sponsorblock || self.jam.guest() || self.resume_at.is_some() || self.buffering || !self.playing() {
             return;
         }
         let Some((id, segs)) = &self.segments else { return };
-        // A seek takes a moment to show in the position: don't send it twice.
-        if self.playing_id() != Some(id.as_str()) || now - self.segment_skipped < 1.5 {
+        if self.playing_id() != Some(id.as_str()) {
+            return;
+        }
+        // A seek takes a moment to show in the position: don't send it twice, but look again
+        // once it has (nothing else may wake it, hidden).
+        if let Some(left) = super::ab_loop::wait_left(self.segment_skipped, SKIP_SETTLE, std::time::Instant::now()) {
+            ctx.request_repaint_after(left);
             return;
         }
         // The stream's own length: the song row's can be another cut's (the song's,
@@ -1134,13 +1189,15 @@ impl App {
         let from = self.ab_stretch().map(|(start, _)| start);
         let mut segs = segs.iter().filter(|s| s.fits(duration) && !from.is_some_and(|a| a >= s.start && a < s.end));
         let Some(seg) = segs.clone().find(|s| pos >= s.start && pos < s.end - 0.3).copied() else {
-            // Wake up for the next one even when nothing else repaints.
+            // Wake up for the next one even when nothing else repaints. The position moves
+            // at the song's speed, the clock in real time.
             if let Some(next) = segs.find(|s| s.start > pos) {
-                ctx.request_repaint_after(Duration::from_secs_f64(next.start - pos + 0.05));
+                let speed = (self.audio.status.speed() as f64).max(0.1);
+                ctx.request_repaint_after(Duration::from_secs_f64((next.start - pos) / speed + 0.05));
             }
             return;
         };
-        self.segment_skipped = now;
+        self.segment_skipped = Some(std::time::Instant::now());
         log::info!("sponsorblock: skipping {:.1}–{:.1} s", seg.start, seg.end);
         match self.ab_stretch() {
             // With A-B repeat, a skip to its end or past goes back to its start, as reaching
@@ -1166,11 +1223,16 @@ impl App {
         }
     }
 
+    /// Advance the queue past hidden songs (`Queue::advance_past`).
+    fn advance_skipping_hidden(&mut self) -> bool {
+        self.queue.advance_past(&self.hidden_tracks)
+    }
+
     pub(super) fn next(&mut self) {
         if self.jam.guest() {
             return jam::request(self, crate::jam::Cmd::Skip);
         }
-        if !self.queue.advance() {
+        if !self.advance_skipping_hidden() {
             return;
         }
         let ending = self.handoff;
@@ -1214,7 +1276,7 @@ impl App {
             self.seek_to(Duration::ZERO);
             return;
         }
-        if self.queue.back() {
+        if self.queue.back_past(&self.hidden_tracks) {
             self.play_current();
         }
     }

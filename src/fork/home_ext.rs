@@ -39,7 +39,7 @@ mod tests {
     #[test]
     fn song_shelf_keeps_uploads_in_order() {
         let sections = &page()["continuationContents"]["sectionListContinuation"]["contents"];
-        let shelves = crate::ytm::shelves(sections);
+        let shelves = crate::ytm::shelves(sections, false);
         assert_eq!(shelves.len(), 1);
         assert_eq!(shelves[0].title, "Covers and remixes");
         let ShelfKind::Songs { tracks, rows } = &shelves[0].kind else { panic!("not a songs shelf") };
