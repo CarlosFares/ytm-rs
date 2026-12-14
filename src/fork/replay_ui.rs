@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use egui::{Align2, Color32, Rect, Sense, Ui, pos2, vec2};
 
-use super::insights::{self, Archetype, Insights};
+use super::insights::{self, Insights};
 use super::listen_log::{self, Period, Stats};
 use super::replay_charts::{self as charts, BarsView, ClockView, DonutView, Fact, HeatView, StreakView, enter, pair};
 use super::replay_taste::{self as taste, TasteView};
@@ -112,8 +112,6 @@ pub struct View {
     light: bool,
     /// The listening time as (number, unit) pieces: `[("126", "h"), ("40", "min")]`.
     total: Vec<(String, &'static str)>,
-    /// "About 2 days nonstop".
-    context: String,
     /// "Up 30% on the 30 days before".
     versus: Option<String>,
     /// The three small figures beside it, as (number, label).
@@ -132,9 +130,6 @@ pub struct View {
     streaks: StreakView,
     facts: Vec<Fact>,
     taste: TasteView,
-    archetype: Archetype,
-    /// The closing line.
-    summary: String,
 }
 
 /// What a lookup of an artist's picture found.
@@ -158,18 +153,6 @@ fn hue_of(key: &str) -> f32 {
 fn tinted(accent: Color32, hue: f32) -> Color32 {
     let c = egui::ecolor::Hsva::new(hue, 0.6, 0.9, 1.0).to_srgb();
     theme::lerp_color(accent, Color32::from_rgb(c[0], c[1], c[2]), 0.4)
-}
-
-/// "About 2 days nonstop", "about 6 movies back to back".
-fn context_line(secs: u64) -> String {
-    let hours = secs / 3600;
-    if hours >= 48 {
-        crate::tr!("replay-ctx-days", days = ((secs as f64 / 86_400.0).round() as u64).max(1))
-    } else if hours >= 4 {
-        crate::tr!("replay-ctx-movies", count = hours / 2)
-    } else {
-        crate::tr!("replay-ctx-start").to_owned()
-    }
 }
 
 /// "Up 30% on the 30 days before": only when it moved by at least 10%.
@@ -249,18 +232,12 @@ impl View {
             };
             facts.push(Fact { label: crate::tr!("replay-fact-song"), big: song.title.clone(), sub });
         }
-        let when = taste::part_when(taste::busiest_part(&ins.taste.parts));
-        let summary = match s.artists.first() {
-            Some(a) => crate::tr!("replay-closing-line", time = duration_text(s.total_secs), artist = a.name.as_str(), when = when),
-            None => taste::arch_line(ins.taste.archetype).to_owned(),
-        };
         let empty = s.plays == 0 && s.total_secs == 0;
         Self {
             period,
             empty,
             light: !empty && s.plays < LIGHT_PLAYS,
             total: duration_parts(s.total_secs),
-            context: context_line(s.total_secs),
             versus: versus_line(period, s.total_secs, ins.prev_secs),
             chips: [(s.plays.to_string(), crate::tr!("replay-plays")), (s.distinct[0].to_string(), crate::tr!("replay-songs")), (s.distinct[1].to_string(), crate::tr!("replay-artists"))],
             share,
@@ -275,8 +252,6 @@ impl View {
             streaks: StreakView::build(ins),
             facts,
             taste: TasteView::build(ins),
-            archetype: ins.taste.archetype,
-            summary,
         }
     }
 }
@@ -514,7 +489,7 @@ fn pulse(time: f64) -> f32 {
     0.05 + 0.035 * (time * 2.6).sin() as f32
 }
 
-/// The headline: the listening time, big, with what it amounts to and how it compares,
+/// The headline: the listening time, big, with how it compares to the period before,
 /// and the three counts beside it.
 fn total(ui: &mut Ui, w: f32, v: Option<&View>, accent: Color32, time: f64) {
     let narrow = w < 640.0;
@@ -539,11 +514,8 @@ fn total(ui: &mut Ui, w: f32, v: Option<&View>, accent: Color32, time: f64) {
             }
             if !v.empty {
                 let y = rect.bottom() - 16.0;
-                let ctx_g = p.layout_no_wrap(v.context.clone(), theme::semibold(16.0), theme::text());
-                let cw = ctx_g.size().x;
-                p.galley(pos2(rect.left() + 2.0, y - ctx_g.size().y / 2.0), ctx_g, theme::text());
                 if let Some(vs) = &v.versus {
-                    p.text(pos2(rect.left() + 2.0 + cw + 18.0, y), Align2::LEFT_CENTER, vs, theme::semibold(14.5), accent);
+                    p.text(pos2(rect.left() + 2.0, y), Align2::LEFT_CENTER, vs, theme::semibold(14.5), theme::text_dim());
                 }
             }
             if !narrow {
@@ -607,8 +579,6 @@ fn overview(ui: &mut Ui, w: f32, v: &View, accent: Color32, t: f64, actions: &mu
     reveal(ui, t, 7, |ui, p| charts::streaks(ui, w, &v.streaks, accent, p));
     ui.add_space(12.0);
     reveal(ui, t, 8, |ui, p| charts::facts(ui, w, &v.facts, accent, p));
-    ui.add_space(30.0);
-    reveal(ui, t, 9, |ui, p| taste::closing(ui, w, v.archetype, &v.summary, &v.artists, accent, p));
 }
 
 /// Your #1 artist, big, with their picture enlarged, on a card in their colour.
@@ -629,7 +599,7 @@ fn hero(ui: &mut Ui, w: f32, v: &View, accent: Color32, actions: &mut Vec<Action
     let x = rect.left() + 34.0 + d + 38.0;
     let room = rect.right() - 28.0 - x;
     let p = ui.painter();
-    p.text(pos2(x, rect.top() + 62.0), Align2::LEFT_CENTER, crate::tr!("replay-top-artist").to_uppercase(), theme::bold(13.0), tint);
+    p.text(pos2(x, rect.top() + 62.0), Align2::LEFT_CENTER, crate::tr!("replay-top-artist"), theme::semibold(15.0), theme::text_dim());
     // The longest name fits the card by shrinking before it clips.
     let mut size = 58.0;
     let galley = loop {
@@ -887,14 +857,6 @@ mod tests {
         assert_eq!(duration_parts(42 * 60), [("42".to_owned(), "min")]);
         assert_eq!(duration_parts(3 * 3600 + 20 * 60), [("3".to_owned(), "h"), ("20".to_owned(), "min")]);
         assert_eq!(duration_parts(2 * 86_400 + 5 * 3600), [("2".to_owned(), "d"), ("5".to_owned(), "h")]);
-    }
-
-    #[test]
-    fn what_the_time_amounts_to() {
-        assert_eq!(context_line(3600), crate::tr!("replay-ctx-start"));
-        assert_eq!(context_line(6 * 3600), "About 3 movies back to back");
-        assert_eq!(context_line(47 * 3600), "About 23 movies back to back");
-        assert_eq!(context_line(72 * 3600), "About 3 days nonstop");
     }
 
     #[test]

@@ -64,9 +64,9 @@ pub fn card(ui: &mut Ui, size: egui::Vec2, tint: Option<Color32>) -> Rect {
     rect
 }
 
-/// The small caps heading of a card.
-pub fn card_title(ui: &Ui, rect: Rect, text: &str, accent: Color32) {
-    ui.painter().text(pos2(rect.left() + PAD, rect.top() + 26.0), Align2::LEFT_CENTER, text.to_uppercase(), theme::bold(12.0), accent);
+/// The plain heading of a card.
+pub fn card_title(ui: &Ui, rect: Rect, text: &str) {
+    ui.painter().text(pos2(rect.left() + PAD, rect.top() + 26.0), Align2::LEFT_CENTER, text, theme::semibold(15.0), theme::text());
 }
 
 /// Two cards side by side when the page is wide, one on top of the other when it isn't.
@@ -112,7 +112,7 @@ impl BarsView {
 
 pub fn bars(ui: &mut Ui, w: f32, v: &BarsView, accent: Color32, prog: f32) {
     let rect = card(ui, vec2(w, 232.0), None);
-    card_title(ui, rect, if v.weekly { crate::tr!("replay-chart-weeks") } else { crate::tr!("replay-chart-days") }, accent);
+    card_title(ui, rect, if v.weekly { crate::tr!("replay-chart-weeks") } else { crate::tr!("replay-chart-days") });
     let n = v.fracs.len();
     if n == 0 {
         return;
@@ -197,7 +197,7 @@ fn arc(c: egui::Pos2, r: f32, a0: f32, a1: f32) -> Vec<egui::Pos2> {
 
 pub fn donut(ui: &mut Ui, w: f32, v: &DonutView, accent: Color32, prog: f32) {
     let rect = card(ui, vec2(w, 300.0), None);
-    card_title(ui, rect, crate::tr!("replay-chart-donut"), accent);
+    card_title(ui, rect, crate::tr!("replay-chart-donut"));
     let c = pos2(rect.left() + PAD + 96.0, rect.center().y + 14.0);
     let (r, thick) = (82.0, 24.0);
     let p = ui.painter();
@@ -253,7 +253,7 @@ impl ClockView {
 
 pub fn clock(ui: &mut Ui, w: f32, v: &ClockView, accent: Color32, prog: f32) {
     let rect = card(ui, vec2(w, 300.0), None);
-    card_title(ui, rect, crate::tr!("replay-chart-clock"), accent);
+    card_title(ui, rect, crate::tr!("replay-chart-clock"));
     let c = pos2(rect.center().x, rect.center().y + 16.0);
     let (r0, rmax) = (46.0, 106.0);
     let p = ui.painter();
@@ -304,7 +304,7 @@ impl HeatView {
 
 pub fn heat(ui: &mut Ui, w: f32, v: &HeatView, accent: Color32, prog: f32) {
     let rect = card(ui, vec2(w, 280.0), None);
-    card_title(ui, rect, crate::tr!("replay-chart-heat"), accent);
+    card_title(ui, rect, crate::tr!("replay-chart-heat"));
     let x0 = rect.left() + PAD + 38.0;
     let cw = (rect.right() - PAD - x0) / 24.0;
     let (ch, gap) = (23.0, 3.0);
@@ -347,8 +347,8 @@ impl StreakView {
         let best_sub = if s.best > 0 { crate::tr!("replay-streak-ended", date = date_text(s.best_end)) } else { String::new() };
         Self {
             cells: [
-                StreakCell { big: s.current.to_string(), unit: crate::tr!("replay-unit-days").to_owned(), label: crate::tr!("replay-streak-now"), sub: if s.current > 1 { crate::tr!("replay-streak-now-hot") } else { crate::tr!("replay-streak-now-cold") }.to_owned() },
-                StreakCell { big: s.best.to_string(), unit: crate::tr!("replay-unit-days").to_owned(), label: crate::tr!("replay-streak-best"), sub: best_sub },
+                StreakCell { big: s.current.to_string(), unit: crate::tr!("replay-unit-days", count = s.current), label: crate::tr!("replay-streak-now"), sub: String::new() },
+                StreakCell { big: s.best.to_string(), unit: crate::tr!("replay-unit-days", count = s.best), label: crate::tr!("replay-streak-best"), sub: best_sub },
                 StreakCell { big: s.active_days.to_string(), unit: crate::tr!("replay-streak-of", days = s.span_days), label: crate::tr!("replay-streak-active"), sub: String::new() },
             ],
             active: if s.span_days == 0 { 0.0 } else { (s.active_days as f32 / s.span_days as f32).min(1.0) },
@@ -363,7 +363,7 @@ pub fn streaks(ui: &mut Ui, w: f32, v: &StreakView, accent: Color32, prog: f32) 
     for (i, cell) in v.cells.iter().enumerate() {
         let (x, y, cw) = if narrow { (rect.left() + PAD, rect.top() + 14.0 + i as f32 * 104.0, w - 2.0 * PAD) } else { (rect.left() + PAD + i as f32 * (w - 2.0 * PAD) / n, rect.top() + 20.0, (w - 2.0 * PAD) / n - 14.0) };
         let p = ui.painter();
-        p.text(pos2(x, y + 8.0), Align2::LEFT_CENTER, cell.label.to_uppercase(), theme::bold(11.5), accent);
+        p.text(pos2(x, y + 8.0), Align2::LEFT_CENTER, cell.label, theme::semibold(13.0), theme::text_dim());
         let big = p.layout_no_wrap(cell.big.clone(), theme::bold(44.0), theme::text());
         let bw = big.size().x;
         p.galley(pos2(x, y + 22.0), big, theme::text());
@@ -399,7 +399,7 @@ pub fn facts(ui: &mut Ui, w: f32, facts: &[Fact], accent: Color32, prog: f32) {
     let draw = |ui: &mut Ui, f: &Fact| {
         let rect = card(ui, vec2(cw, 118.0), Some(accent));
         let p = ui.painter().with_clip_rect(rect.shrink2(vec2(PAD - 4.0, 0.0)));
-        p.text(pos2(rect.left() + PAD, rect.top() + 26.0), Align2::LEFT_CENTER, f.label.to_uppercase(), theme::bold(11.5), accent);
+        p.text(pos2(rect.left() + PAD, rect.top() + 26.0), Align2::LEFT_CENTER, f.label, theme::semibold(13.0), theme::text_dim());
         let col = theme::with_alpha(theme::text(), prog);
         p.text(pos2(rect.left() + PAD, rect.top() + 62.0), Align2::LEFT_CENTER, &f.big, theme::bold(26.0), col);
         p.text(pos2(rect.left() + PAD, rect.top() + 92.0), Align2::LEFT_CENTER, &f.sub, theme::regular(12.5), theme::text_dim());

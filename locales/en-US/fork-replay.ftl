@@ -1,7 +1,7 @@
 ### Replay: local listening stats.
 
 replay-title = Replay
-replay-listened-for = You listened for
+replay-listened-for = Listening time
 replay-period-week = Last 7 days
 replay-period-month = Last 30 days
 replay-period-year = This year
@@ -11,9 +11,9 @@ replay-songs = Songs
 replay-artists = Artists
 replay-top-songs = Top songs
 replay-top-artists = Top artists
-replay-empty-title = Nothing to replay yet
-replay-empty = Play something you love and this page starts to fill in.
-replay-top-artist = Your #1 artist
+replay-empty-title = No listening history yet
+replay-empty = Stats appear here once you start playing music.
+replay-top-artist = Top artist
 replay-share = { $percent }% of your listening
 replay-unit-d = d
 replay-unit-h = h
@@ -36,18 +36,15 @@ replay-tab-overview = Overview
 replay-tab-artists = Artists
 replay-tab-songs = Songs
 replay-tab-albums = Albums
-replay-tab-taste = Your taste
+replay-tab-taste = Taste
 replay-top-albums = Top albums
-replay-albums-none = Albums show up here as you play songs from them.
-replay-sec-rhythm = Your rhythm
+replay-albums-none = Albums appear here as you play songs from them.
+replay-sec-rhythm = Listening patterns
 replay-sec-highlights = Highlights
-replay-light = A good start. A few more days of listening and this page really comes alive.
-replay-song-share = { $title } alone is { $percent }% of your plays
+replay-light = Stats get more detailed as your history grows.
+replay-song-share = { $title } is { $percent }% of your plays
 
-# Headline context
-replay-ctx-days = About { $days } days nonstop
-replay-ctx-movies = About { $count } movies back to back
-replay-ctx-start = Just warming up
+# Comparison
 replay-before-week = the week before
 replay-before-month = the 30 days before
 replay-before-year = last year
@@ -77,72 +74,71 @@ replay-wd-sat = Sat
 replay-wd-sun = Sun
 
 # Charts
-replay-chart-days = Your listening, day by day
-replay-chart-weeks = Your listening, week by week
-replay-chart-donut = Who you spent it with
-replay-chart-clock = Your day on a clock
-replay-chart-heat = When your week sounds loudest
+replay-chart-days = Daily listening
+replay-chart-weeks = Weekly listening
+replay-chart-donut = Share by artist
+replay-chart-clock = Listening by hour
+replay-chart-heat = Listening by day and hour
 replay-clock-peak = peak hour
-replay-others = Everyone else
-replay-unit-days = days
-replay-streak-now = Right now
-replay-streak-best = Best run
-replay-streak-active = Days you showed up
-replay-streak-now-hot = Don't break it
-replay-streak-now-cold = Press play to start one
-replay-streak-ended = Ending { $date }
-replay-streak-of = of { $days } days
+replay-others = Other artists
+replay-unit-days =
+    { $count ->
+        [one] day
+       *[other] days
+    }
+replay-streak-now = Current streak
+replay-streak-best = Longest streak
+replay-streak-active = Active days
+replay-streak-ended = Ended { $date }
+replay-streak-of =
+    { $days ->
+        [one] of 1 day
+       *[other] of { $days } days
+    }
 
 # Highlights
-replay-fact-new = New to you
+replay-fact-new = New artists
 replay-fact-new-artists =
     { $count ->
         [one] One new artist
        *[other] { $count } new artists
     }
-replay-fact-new-sub = Artists you had never played before
-replay-fact-binge = Biggest day
-replay-fact-song = Your #1 song
+replay-fact-new-sub = Artists you hadn't played before
+replay-fact-binge = Most listened day
+replay-fact-song = Top song
 replay-fact-song-first = First played { $date }
-replay-fact-song-click = First played { $date }, clicked { $clicked }
+replay-fact-song-click = First played { $date }, most played from { $clicked }
 
 # Personality
-replay-arch-label = Your listening personality
+replay-arch-label = Listening style
 replay-arch-loyalist = Loyalist
-replay-arch-loyalist-line = When you love an artist, you really love them. Your favorites get the lion's share.
+replay-arch-loyalist-line = Most of your listening goes to a few artists.
 replay-arch-diver = Deep Diver
-replay-arch-diver-line = One song can own your week. You play it until you know every breath.
+replay-arch-diver-line = You replay the same songs often.
 replay-arch-explorer = Explorer
-replay-arch-explorer-line = Always a new name on the list. You wander far and wide.
+replay-arch-explorer-line = You listen to a wide range of artists.
 replay-arch-owl = Night Owl
-replay-arch-owl-line = Your best music happens after dark.
+replay-arch-owl-line = Most of your listening happens at night.
 replay-arch-bird = Early Bird
-replay-arch-bird-line = You start the day with a soundtrack.
+replay-arch-bird-line = Most of your listening happens in the morning.
 replay-arch-regular = Regular
-replay-arch-regular-line = Steady and balanced, a bit of everything, all day long.
-replay-when-morning = in the morning
-replay-when-afternoon = in the afternoon
-replay-when-evening = in the evening
-replay-when-night = after dark
+replay-arch-regular-line = Your listening is spread evenly through the day.
 replay-part-morning = Morning
 replay-part-afternoon = Afternoon
 replay-part-evening = Evening
 replay-part-night = Night
-replay-closing-label = In one line
-replay-closing-you = You're a { $name }
-replay-closing-line = { $time } of music, { $artist } leading the way, mostly { $when }.
 
 # Taste
 replay-card-discovery = Discovery
 replay-disc-line = of the artists you played were new to you
 replay-disc-line-recent = of the artists you played in the last 30 days were new to you
 replay-disc-detail = { $artists } new artists, { $songs } new songs
-replay-disc-none = Come back after a few more days. Discovery needs something to compare with.
+replay-disc-none = Not enough history to compare yet.
 replay-card-variety = Variety
 replay-variety-of = out of 100
 replay-variety-explain = How evenly your time spreads over artists: 0 is one artist on repeat, 100 is every artist equally.
 replay-variety-like = Like listening to { $count } artists equally
-replay-variety-none = Play a few more artists and your variety shows up here.
+replay-variety-none = Play more artists to see a variety score.
 replay-card-time = Time of day
 replay-card-session = Longest session
 replay-session-sub =
@@ -150,21 +146,21 @@ replay-session-sub =
         [one] One song
        *[other] { $songs } songs
     } in a row, starting { $date } at { $time }
-replay-session-none = Your longest stretch of listening shows up here.
+replay-session-none = Your longest listening session appears here.
 replay-card-loyalty = Loyalty
 replay-weeks-of = { $weeks } of { $total } weeks
-replay-loyalty-none = The artists you come back to week after week show up here.
-replay-card-obsessions = Obsessions
+replay-loyalty-none = Artists you play week after week appear here.
+replay-card-obsessions = On repeat
 replay-burst-sub = { $plays } plays in 3 days, { $artist }, from { $date }
-replay-obsessions-none = No obsessions yet. Put a song on repeat and it lands here.
+replay-obsessions-none = Songs you play many times within a few days appear here.
 replay-card-change = What's changed
 replay-change-ago = A month ago
-replay-change-ago-text = You were all about { $artist }
+replay-change-ago-text = Mostly { $artist }
 replay-change-rising = Rising
 replay-change-fading = Fading
-replay-change-none = Nothing has moved much lately. You know what you like.
+replay-change-none = No significant changes recently.
 replay-card-firsts = First listens
-replay-first-ever = Where it started
-replay-first-period = First of this stretch
+replay-first-ever = First listen
+replay-first-period = First in this period
 replay-first-sub = { $artist }, { $date }
-replay-firsts-none = Your first listens show up here.
+replay-firsts-none = Your first listens appear here.
