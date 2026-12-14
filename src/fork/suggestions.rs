@@ -116,6 +116,8 @@ pub struct Ready {
     tracks: Vec<Track>,
     next: Option<String>,
     refreshing: bool,
+    /// When the pending refresh was sent; one that never answers is given up on.
+    refresh_at: f64,
     /// Added to the playlist from here: they leave the list.
     added: HashSet<String>,
 }
@@ -157,7 +159,20 @@ impl State {
         Some(Req::Suggestions { playlist_id: id.to_owned(), refresh: None })
     }
 
-    pub fn ready(&self, id: &str) -> Option<&Ready> {
+    pub fn ready(&mut self, id: &str, now: f64) -> Option<&Ready> {
+        match self.lists.get_mut(id) {
+            Some(Entry::Ready(r)) => {
+                if r.refreshing && now - r.refresh_at > RETRY_AFTER {
+                    r.refreshing = false;
+                }
+                Some(r)
+            }
+            _ => None,
+        }
+    }
+
+    #[cfg(test)]
+    fn peek(&self, id: &str) -> Option<&Ready> {
         match self.lists.get(id) {
             Some(Entry::Ready(r)) => Some(r),
             _ => None,
@@ -170,10 +185,11 @@ impl State {
     }
 
     /// The Refresh button: the request for the next batch.
-    pub fn refresh(&mut self, id: &str) -> Option<Req> {
+    pub fn refresh(&mut self, id: &str, now: f64) -> Option<Req> {
         let Some(Entry::Ready(r)) = self.lists.get_mut(id) else { return None };
         let token = r.next.clone().filter(|_| !r.refreshing)?;
         r.refreshing = true;
+        r.refresh_at = now;
         Some(Req::Suggestions { playlist_id: id.to_owned(), refresh: Some(token) })
     }
 
@@ -197,7 +213,7 @@ impl State {
                     Some(Entry::Ready(r)) => std::mem::take(&mut r.added),
                     _ => HashSet::new(),
                 };
-                self.lists.insert(id.to_owned(), Entry::Ready(Ready { tracks: b.tracks, next: b.next, refreshing: false, added }));
+                self.lists.insert(id.to_owned(), Entry::Ready(Ready { tracks: b.tracks, next: b.next, refreshing: false, refresh_at: 0.0, added }));
             }
             // A refresh that failed keeps the songs on offer and may be tried again.
             (None, Some(Entry::Ready(r))) => r.refreshing = false,
@@ -258,16 +274,27 @@ mod tests {
         assert!(s.want("PL1", 1.0).is_none(), "asked once");
         assert!(s.loading("PL1", 1.0));
         s.on_resp("PL1", batch(&f["batch"]), 2.0);
-        assert_eq!(s.ready("PL1").unwrap().open().count(), 2);
+        assert_eq!(s.peek("PL1").unwrap().open().count(), 2);
         s.added("PL1", "AAAAAAAAAAA");
-        let open: Vec<&str> = s.ready("PL1").unwrap().open().map(|t| t.id.as_str()).collect();
+        let open: Vec<&str> = s.peek("PL1").unwrap().open().map(|t| t.id.as_str()).collect();
         assert_eq!(open, ["BBBBBBBBBBB"]);
-        let Some(Req::Suggestions { refresh: Some(t), .. }) = s.refresh("PL1") else { panic!("no refresh") };
+        let Some(Req::Suggestions { refresh: Some(t), .. }) = s.refresh("PL1", 0.0) else { panic!("no refresh") };
         assert_eq!(t, "FAKE_RELOAD_TOKEN_2");
-        assert!(s.refresh("PL1").is_none(), "one refresh at a time");
+        assert!(s.refresh("PL1", 0.0).is_none(), "one refresh at a time");
         s.on_resp("PL1", batch(&f["batch2"]), 3.0);
-        assert_eq!(s.ready("PL1").unwrap().open().count(), 1);
-        assert!(s.ready("PL1").unwrap().can_refresh());
+        assert_eq!(s.peek("PL1").unwrap().open().count(), 1);
+        assert!(s.peek("PL1").unwrap().can_refresh());
+    }
+
+    #[test]
+    fn a_refresh_that_never_answers_is_given_up() {
+        let f = fixture();
+        let mut s = State::default();
+        s.want("PL1", 0.0);
+        s.on_resp("PL1", batch(&f["batch"]), 1.0);
+        assert!(s.refresh("PL1", 2.0).is_some());
+        assert!(s.ready("PL1", 30.0).unwrap().refreshing());
+        assert!(s.ready("PL1", 2.0 + RETRY_AFTER + 1.0).unwrap().can_refresh());
     }
 
     #[test]

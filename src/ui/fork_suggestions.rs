@@ -42,7 +42,7 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
         app.backend.request(req);
     }
     let rows = Rows::new(app, now);
-    let Some(ready) = app.fork.suggestions.ready(id) else {
+    let Some(ready) = app.fork.suggestions.ready(id, now) else {
         // The space the songs will take, so they don't push what follows.
         if app.fork.suggestions.loading(id, now) {
             heading(ui, None);
@@ -59,7 +59,12 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
     let mut add = None;
     let mut play = None;
     let height = widgets::row_height(ui);
-    for (i, t) in ready.open().enumerate() {
+    // A refresh swaps the whole batch, so its placeholder takes the old rows' place
+    // (same count, nothing below moves) instead of sitting under songs about to go.
+    if refreshing {
+        widgets::skeleton_rows(ui, now, ready.open().count().max(1));
+    }
+    for (i, t) in ready.open().enumerate().filter(|_| !refreshing) {
         ui.push_id(("fork-suggestion", &t.id), |ui| {
             let o = rows.opts(&app.liked, t, None, false);
             ui.horizontal(|ui| {
@@ -74,9 +79,6 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
             });
         });
     }
-    if refreshing {
-        widgets::skeleton_rows(ui, now, 2);
-    }
     if let Some(i) = play {
         let songs: Vec<_> = ready.open().cloned().collect();
         app.actions.push(Action::Play(songs, i));
@@ -85,7 +87,7 @@ pub(super) fn section(app: &mut App, ui: &mut Ui, id: &str, show: bool, now: f64
         app.fork.suggestions.added(id, &t.id);
         app.add_to_playlist(id.to_owned(), std::slice::from_ref(&t), Duplicates::Skip, false);
     }
-    if refresh && let Some(req) = app.fork.suggestions.refresh(id) {
+    if refresh && let Some(req) = app.fork.suggestions.refresh(id, now) {
         app.backend.request(req);
     }
 }
