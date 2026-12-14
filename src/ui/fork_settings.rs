@@ -4,6 +4,7 @@
 use egui::Ui;
 
 use super::App;
+use super::fork_kit::pill;
 use super::pages::{divider, setting_row, settings_section, toggle};
 
 pub(super) fn section(app: &mut App, ui: &mut Ui) {
@@ -26,6 +27,28 @@ pub(super) fn section(app: &mut App, ui: &mut Ui) {
         }
         if changed {
             s.publish();
+        }
+        divider(ui);
+        clear_history(app, ui);
+    });
+}
+
+/// Replay's Clear history: a first click asks, a second deletes (off the UI thread).
+fn clear_history(app: &mut App, ui: &mut Ui) {
+    let dir = app.backend.data_dir().to_owned();
+    let replay = &mut app.fork.replay;
+    setting_row(ui, tr!("replay-clear"), Some(tr!("replay-clear-desc")), |ui| {
+        if replay.confirm_clear {
+            if pill(ui, tr!("replay-clear-confirm"), None, true).clicked() {
+                replay.confirm_clear = false;
+                replay.invalidate();
+                let _ = std::thread::Builder::new().name("replay-clear".into()).spawn(move || crate::fork::listen_log::clear(&dir));
+            }
+            if pill(ui, tr!("replay-clear-cancel"), None, false).clicked() {
+                replay.confirm_clear = false;
+            }
+        } else if pill(ui, tr!("replay-clear"), None, false).clicked() {
+            replay.confirm_clear = true;
         }
     });
 }

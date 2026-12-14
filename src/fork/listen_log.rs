@@ -35,6 +35,9 @@ pub struct Record {
     pub artists: Vec<Artist>,
     #[serde(default)]
     pub album: Option<String>,
+    /// The album's browse id, when the song listed one (older records have none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
     /// Seconds actually listened.
     pub secs: u32,
     /// The song's length in seconds, 0 when unknown.
@@ -58,6 +61,7 @@ pub struct Meta {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    pub album_id: Option<String>,
     pub thumb: Option<Thumb>,
 }
 
@@ -75,7 +79,7 @@ impl Cur {
         if secs < MIN_SECS {
             return None;
         }
-        Some(Record { ts: self.start, id: self.meta.id, title: self.meta.title, artists: self.meta.artists, album: self.meta.album, secs, dur: self.dur, thumb: self.meta.thumb })
+        Some(Record { ts: self.start, id: self.meta.id, title: self.meta.title, artists: self.meta.artists, album: self.meta.album, album_id: self.meta.album_id, secs, dur: self.dur, thumb: self.meta.thumb })
     }
 }
 
@@ -140,6 +144,7 @@ pub fn feed(tr: &mut Tracker, data_dir: &Path, paused: bool, generation: u64, so
             title: t.title.clone(),
             artists: t.artists.iter().map(|a| Artist { name: a.name.clone(), id: a.id.clone() }).collect(),
             album: t.album.as_ref().map(|a| a.name.clone()),
+            album_id: t.album.as_ref().and_then(|a| a.id.clone()),
             thumb: crate::model::pick_thumb(&t.thumbs, 226).cloned(),
         }
     });
@@ -229,7 +234,7 @@ impl Period {
 }
 
 /// (year, month, day) of a day count since 1970-01-01.
-fn civil_from_days(z: i64) -> (i64, u32, u32) {
+pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -241,7 +246,7 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
-fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     let y = y - i64::from(m <= 2);
     let era = y.div_euclid(400);
     let yoe = y.rem_euclid(400);
@@ -256,6 +261,7 @@ pub struct SongStat {
     pub title: String,
     pub artists: Vec<Artist>,
     pub album: Option<String>,
+    pub album_id: Option<String>,
     /// Zero or one cover: the newest one recorded, else the video's own thumbnail.
     pub thumbs: Vec<Thumb>,
     pub plays: u32,
@@ -276,12 +282,32 @@ pub struct ArtistStat {
     pub secs: u64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlbumStat {
+    pub name: String,
+    /// The browse id, when any listen of the album recorded it.
+    pub id: Option<String>,
+    /// The first credited artist of its songs.
+    pub artist: String,
+    /// Zero or one cover: the newest one recorded, else the first song's video thumbnail.
+    pub thumbs: Vec<Thumb>,
+    pub plays: u32,
+    pub secs: u64,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
     pub total_secs: u64,
     pub plays: u32,
     pub songs: Vec<SongStat>,
     pub artists: Vec<ArtistStat>,
+    pub albums: Vec<AlbumStat>,
+    /// Distinct songs, artists and albums heard (the lists above are cut to [`TOP`]).
+    pub distinct: [u32; 3],
+}
+
+fn album_name_key(name: &str, artist: &str) -> String {
+    format!("{}\u{1}{}", name.to_lowercase(), artist.to_lowercase())
 }
 
 /// Sum up the records at or after `since`: top songs and artists by plays, then time.
@@ -291,11 +317,21 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
     let mut artists: HashMap<String, ArtistStat> = HashMap::new();
     // When each song's cover was recorded, so the newest wins whatever the order.
     let mut cover_ts: HashMap<&str, u64> = HashMap::new();
+    // Albums are told apart by id; a listen from before the id was recorded joins the
+    // album of the same name and artist that has one.
+    let mut album_ids: HashMap<String, &str> = HashMap::new();
+    for r in records {
+        if let (Some(n), Some(id)) = (&r.album, &r.album_id) {
+            album_ids.entry(album_name_key(n, r.artists.first().map_or("", |a| a.name.as_str()))).or_insert(id);
+        }
+    }
+    let mut albums: HashMap<String, AlbumStat> = HashMap::new();
+    let mut album_cover_ts: HashMap<String, u64> = HashMap::new();
     for r in records.iter().filter(|r| r.ts >= since && r.secs >= MIN_SECS) {
         let play = u32::from(r.is_play());
         out.total_secs += u64::from(r.secs);
         out.plays += play;
-        let s = songs.entry(&r.id).or_insert_with(|| SongStat { id: r.id.clone(), title: r.title.clone(), artists: r.artists.clone(), album: r.album.clone(), thumbs: Vec::new(), plays: 0, secs: 0 });
+        let s = songs.entry(&r.id).or_insert_with(|| SongStat { id: r.id.clone(), title: r.title.clone(), artists: r.artists.clone(), album: r.album.clone(), album_id: r.album_id.clone(), thumbs: Vec::new(), plays: 0, secs: 0 });
         if let Some(t) = &r.thumb
             && cover_ts.get(r.id.as_str()).is_none_or(|&ts| r.ts > ts)
         {
@@ -304,6 +340,24 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
         }
         s.plays += play;
         s.secs += u64::from(r.secs);
+        if let Some(name) = r.album.as_deref().filter(|n| !n.is_empty()) {
+            let artist = r.artists.first().map_or("", |a| a.name.as_str());
+            let nk = album_name_key(name, artist);
+            let id = r.album_id.as_deref().or_else(|| album_ids.get(&nk).copied());
+            let key = id.map_or_else(|| nk.clone(), str::to_owned);
+            let e = albums.entry(key.clone()).or_insert_with(|| AlbumStat { name: name.to_owned(), id: None, artist: artist.to_owned(), thumbs: Vec::new(), plays: 0, secs: 0 });
+            e.id = e.id.take().or_else(|| id.map(str::to_owned));
+            e.plays += play;
+            e.secs += u64::from(r.secs);
+            if let Some(t) = &r.thumb
+                && album_cover_ts.get(&key).is_none_or(|&ts| r.ts > ts)
+            {
+                album_cover_ts.insert(key, r.ts);
+                e.thumbs = vec![t.clone()];
+            } else if e.thumbs.is_empty() && !album_cover_ts.contains_key(&key) {
+                e.thumbs = vec![video_thumb(&r.id)];
+            }
+        }
         for a in r.artists.iter().filter(|a| !a.name.is_empty()) {
             let key = a.id.clone().unwrap_or_else(|| a.name.to_lowercase());
             let e = artists.entry(key).or_insert_with(|| ArtistStat { name: a.name.clone(), id: None, plays: 0, secs: 0 });
@@ -312,6 +366,7 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
             e.secs += u64::from(r.secs);
         }
     }
+    out.distinct = [songs.len() as u32, artists.len() as u32, albums.len() as u32];
     out.songs = songs.into_values().collect();
     out.songs.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.secs.cmp(&a.secs)).then_with(|| a.title.cmp(&b.title)).then_with(|| a.id.cmp(&b.id)));
     out.songs.truncate(TOP);
@@ -321,6 +376,9 @@ pub fn aggregate(records: &[Record], since: u64) -> Stats {
     out.artists = artists.into_values().collect();
     out.artists.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.secs.cmp(&a.secs)).then_with(|| a.name.cmp(&b.name)));
     out.artists.truncate(TOP);
+    out.albums = albums.into_values().collect();
+    out.albums.sort_by(|a, b| b.plays.cmp(&a.plays).then(b.secs.cmp(&a.secs)).then_with(|| a.name.cmp(&b.name)).then_with(|| a.artist.cmp(&b.artist)));
+    out.albums.truncate(TOP);
     out
 }
 
@@ -333,11 +391,11 @@ mod tests {
     }
 
     fn rec(ts: u64, id: &str, artists: &[Artist], secs: u32, dur: u32) -> Record {
-        Record { ts, id: id.into(), title: format!("T-{id}"), artists: artists.to_vec(), album: None, secs, dur, thumb: None }
+        Record { ts, id: id.into(), title: format!("T-{id}"), artists: artists.to_vec(), album: None, album_id: None, secs, dur, thumb: None }
     }
 
     fn meta(id: &str) -> Meta {
-        Meta { id: id.into(), title: id.into(), artists: vec![art("A", None)], album: None, thumb: None }
+        Meta { id: id.into(), title: id.into(), artists: vec![art("A", None)], album: None, album_id: None, thumb: None }
     }
 
     #[test]

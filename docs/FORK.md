@@ -50,7 +50,18 @@ To stop the app updating itself, set `fork::NO_SELF_UPDATE` to true.
 Settings › General › Extra features (`src/ui/fork_settings.rs`, `fork::settings`) has one
 switch per feature, all on by default and saved as `fork_*` keys (not in Export settings):
 Home song shelves, playlist suggestions, ListenBrainz/Last.fm shelves, Replay tracking,
-the Replay page, audio profiles. Off means no requests, no file reads or writes, no
+the Replay page, audio profiles, and a Clear Replay history button (with a confirm step). Off means no requests, no file reads or writes, no
 counting. Scrobbling is upstream's: connecting or disconnecting Last.fm/ListenBrainz is
 its switch. Last.fm needs `YTM_LASTFM_API_KEY` and `YTM_LASTFM_API_SECRET` at build time;
 without them its shelves are left out.
+
+## Replay
+
+`src/fork/listen_log.rs` is the log (one JSON line per listen: song, artists, album and its id,
+seconds) and the sums for the lists; `insights.rs` is the rest of the math (clock, heatmap,
+timeline, streaks, taste, archetype), pure and tested; `replay_ui.rs` (page, tabs, view
+building), `replay_charts.rs` and `replay_taste.rs` draw it. Everything is summed on a thread
+when the page opens or the period changes; a frame only paints. `cargo test --lib preview --
+--ignored` draws the page to `target/replay-preview-*.png` (run by .github/workflows/fork-check.yml,
+which also covers any `ci/*` branch: push one to check a change, read the PNGs from the run's
+artifact, delete the branch).

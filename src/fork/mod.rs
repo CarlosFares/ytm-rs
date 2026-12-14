@@ -16,11 +16,14 @@ macro_rules! fork_repo {
 }
 
 pub mod home_ext;
+pub mod insights;
 pub mod listen_log;
 pub mod profiles;
 #[cfg(test)]
 mod raster;
 pub mod recs;
+mod replay_charts;
+mod replay_taste;
 pub mod replay_ui;
 pub mod settings;
 pub mod suggestions;
