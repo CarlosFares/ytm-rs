@@ -42,7 +42,7 @@ mod tests {
         let shelves = crate::ytm::shelves(sections, false);
         assert_eq!(shelves.len(), 1);
         assert_eq!(shelves[0].title, "Covers and remixes");
-        let ShelfKind::Songs { tracks, rows } = &shelves[0].kind else { panic!("not a songs shelf") };
+        let ShelfKind::Songs { tracks, rows, .. } = &shelves[0].kind else { panic!("not a songs shelf") };
         assert_eq!(*rows, 4);
         let ids: Vec<&str> = tracks.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["AAAAAAAAAAA", "BBBBBBBBBBB", "CCCCCCCCCCC"]);
