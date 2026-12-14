@@ -109,7 +109,7 @@ replay-fact-song-click = First played { $date }, clicked { $clicked }
 # Personality
 replay-arch-label = Your listening personality
 replay-arch-loyalist = Loyalist
-replay-arch-loyalist-line = When you love an artist, you really love them. Your favourites get the lion's share.
+replay-arch-loyalist-line = When you love an artist, you really love them. Your favorites get the lion's share.
 replay-arch-diver = Deep Diver
 replay-arch-diver-line = One song can own your week. You play it until you know every breath.
 replay-arch-explorer = Explorer
