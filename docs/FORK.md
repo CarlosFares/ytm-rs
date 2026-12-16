@@ -10,10 +10,7 @@ list current: it is the merge checklist.
 | src/ui/mod.rs | `updatable()` returns false when `fork::NO_SELF_UPDATE` (kill switch, now false) |
 | src/update.rs | `ALL_RELEASES`, `BY_TAG`, `RELEASES` use `crate::fork_repo!()` (the fork's repo) instead of grapedjuice/ytm-rs |
 | src/ytm.rs | `shelves` and `list_item` are `pub(crate)`; `shelf_with()` keeps song rows that `is_video` flags (`fork::home_ext::keep_video`, off with the Settings switch) on top of upstream's opt-in `include_videos` (Show music videos on Home, which also keeps video cards) |
-| src/backend.rs | `Req::Suggestions` / `Resp::Suggestions`, its `Req::name()` arm and its `handle` arm (`fork::suggestions::answer`) |
-| src/ui/mod.rs | `mod fork_suggestions;`, `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
-| src/ui/responses.rs | `Resp::Suggestions` arm in `on_resp`, and `fork.suggestions.clear()` in the account switch |
-| src/ui/pages.rs | `collection()`: `let suggest = ...` and a call to `fork_suggestions::section` after the song list (own, whole playlists only) |
+| src/ui/mod.rs | `App::fork: fork::State` (+ `fork: Default::default()` in the constructor) |
 | src/ui/mod.rs | `mod fork_profiles;`; `fork_profile_tick()` before `sync_tempo()` in the frame; `save` (which calls `save_to`): `let fork_live = self.fork_profile_hide();` first and `self.fork_profile_show(fork_live);` after `save_to` (writes the listener's own audio settings, not a profile's) |
 | src/ui/playback.rs | `start_current`: `self.fork_profile_switch();` after `let Some(track)`; `on_gapless_advanced`: same after `self.generation = generation;` |
 | src/ui/shell.rs | player bar: `speed_w` adds `fork_profiles::bar_width(app)`, and the badge is drawn after the speed button (`fork_profiles::badge`) |

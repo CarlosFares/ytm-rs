@@ -16,8 +16,6 @@ pub fn home_shelves() -> bool {
 pub struct Settings {
     /// YouTube Music's own song shelves on Home, in full.
     pub home_shelves: bool,
-    /// "Recommended songs" under your own playlists.
-    pub suggestions: bool,
     /// Home shelves from ListenBrainz and Last.fm.
     pub recs: bool,
     /// Counting what is heard, for Replay.
@@ -30,24 +28,24 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { home_shelves: true, suggestions: true, recs: true, replay_track: true, replay_page: true, profiles: true }
+        Self { home_shelves: true, recs: true, replay_track: true, replay_page: true, profiles: true }
     }
 }
 
 /// The saved key of each setting, in `Settings`' order.
-const KEYS: [&str; 6] = ["fork_home_shelves", "fork_suggestions", "fork_recs", "fork_replay_track", "fork_replay_page", "fork_profiles"];
+const KEYS: [&str; 5] = ["fork_home_shelves", "fork_recs", "fork_replay_track", "fork_replay_page", "fork_profiles"];
 
 impl Settings {
     /// From the saved settings; anything not saved is on.
     pub fn load(get: impl Fn(&str) -> Option<String>) -> Self {
         let on = |i: usize| get(KEYS[i]).is_none_or(|v| v == "1");
-        let s = Self { home_shelves: on(0), suggestions: on(1), recs: on(2), replay_track: on(3), replay_page: on(4), profiles: on(5) };
+        let s = Self { home_shelves: on(0), recs: on(1), replay_track: on(2), replay_page: on(3), profiles: on(4) };
         s.publish();
         s
     }
 
     pub fn save(&self, mut set: impl FnMut(&str, String)) {
-        let values = [self.home_shelves, self.suggestions, self.recs, self.replay_track, self.replay_page, self.profiles];
+        let values = [self.home_shelves, self.recs, self.replay_track, self.replay_page, self.profiles];
         for (k, v) in KEYS.into_iter().zip(values) {
             set(k, if v { "1" } else { "0" }.to_owned());
         }
@@ -72,7 +70,7 @@ mod tests {
 
     #[test]
     fn saved_values_come_back() {
-        let s = Settings { suggestions: false, replay_track: false, ..Default::default() };
+        let s = Settings { recs: false, replay_track: false, ..Default::default() };
         let mut saved = HashMap::new();
         s.save(|k, v| {
             saved.insert(k.to_owned(), v);

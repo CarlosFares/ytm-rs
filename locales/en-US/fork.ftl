@@ -1,7 +1,4 @@
 # Carl's fork only: text for what upstream doesn't have.
-fork-suggestions-title = Recommended songs
-fork-suggestions-refresh = Refresh
-fork-suggestions-add = Add to this playlist
 fork-profile-track = Track
 fork-profile-playlist = Playlist
 fork-profile-none = Profile
@@ -23,8 +20,6 @@ fork-recs-lf-artists = Similar to your top artists
 fork-settings-title = Extra features
 fork-settings-home-shelves = Recommended songs on Home
 fork-settings-home-shelves-desc = Keep the song rows YouTube Music puts in its Home shelves, such as covers and remixes. Takes effect when Home reloads.
-fork-settings-suggestions = Playlist suggestions
-fork-settings-suggestions-desc = Show recommended songs under your own playlists.
 fork-settings-recs = ListenBrainz and Last.fm shelves
 fork-settings-recs-desc = Show recommendations from the services you are connected to on Home.
 fork-settings-replay-track = Keep listening stats for Replay

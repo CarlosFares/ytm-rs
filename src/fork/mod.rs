@@ -26,13 +26,11 @@ mod replay_charts;
 mod replay_taste;
 pub mod replay_ui;
 pub mod settings;
-pub mod suggestions;
 
 /// What the fork keeps in the `App` (one field, `App::fork`).
 #[derive(Default)]
 pub struct State {
     pub settings: settings::Settings,
-    pub suggestions: suggestions::State,
     pub profiles: profiles::State,
     pub recs: recs::State,
     pub tracker: listen_log::Tracker,

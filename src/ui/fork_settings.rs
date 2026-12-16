@@ -12,7 +12,6 @@ pub(super) fn section(app: &mut App, ui: &mut Ui) {
         let s = &mut app.fork.settings;
         let rows = [
             (tr!("fork-settings-home-shelves"), tr!("fork-settings-home-shelves-desc"), &mut s.home_shelves),
-            (tr!("fork-settings-suggestions"), tr!("fork-settings-suggestions-desc"), &mut s.suggestions),
             (tr!("fork-settings-recs"), tr!("fork-settings-recs-desc"), &mut s.recs),
             (tr!("fork-settings-replay-track"), tr!("fork-settings-replay-track-desc"), &mut s.replay_track),
             (tr!("fork-settings-replay-page"), tr!("fork-settings-replay-page-desc"), &mut s.replay_page),
