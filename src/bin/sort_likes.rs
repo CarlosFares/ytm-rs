@@ -4,8 +4,10 @@
 //!   sort_likes --apply plan.json  create the plan's new playlists and add its songs
 //!   sort_likes --apply plan.json --dry-run   say what it would do, change nothing
 //!
-//! plan.json: {"playlists": [{"id": "PL..." (absent for a new one), "title": "...", "videoIds": ["..."]}]}
-//! Songs a playlist already has are skipped, nothing is ever removed, and adds go in
+//! plan.json: {"playlists": [{"id": "PL..." (absent for a new one), "title": "...", "videoIds": ["..."]}],
+//!             "rename": [{"id": "PL...", "title": "..."}], "delete": ["PL..."]}
+//! Songs a playlist already has are skipped, no song is removed from a playlist (only
+//! whole playlists the plan lists under "delete", after the adds), and adds go in
 //! small batches with pauses so YouTube doesn't rate-limit the account.
 //!
 //! Built only with `--features dev-tools`. The crate has no lib target, so this pulls in
@@ -143,6 +145,14 @@ struct Playlist {
     title: String,
     #[serde(rename = "videoIds", default)]
     video_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Rename {
+    id: String,
+    title: String,
 }
 
 #[derive(Serialize)]
@@ -159,11 +169,22 @@ struct Song {
 struct Library {
     liked: Vec<Song>,
     playlists: Vec<Playlist>,
+    /// Every song in those playlists, by id.
+    songs: std::collections::BTreeMap<String, Song>,
 }
 
 #[derive(Deserialize)]
 struct Plan {
+    #[serde(default)]
     playlists: Vec<Playlist>,
+    #[serde(default)]
+    rename: Vec<Rename>,
+    #[serde(default)]
+    delete: Vec<String>,
+}
+
+fn song(t: crate::model::Track) -> Song {
+    Song { video_id: t.id, title: t.title, artists: t.artists.into_iter().map(|a| a.name).collect(), album: t.album.map(|a| a.name) }
 }
 
 fn main() -> anyhow::Result<()> {
@@ -197,6 +218,11 @@ fn main() -> anyhow::Result<()> {
 
 /// Every playlist in the library that's the account's own, with all its songs.
 async fn owned_playlists(api: &Api) -> anyhow::Result<Vec<Playlist>> {
+    Ok(owned_with_songs(api).await?.0)
+}
+
+async fn owned_with_songs(api: &Api) -> anyhow::Result<(Vec<Playlist>, std::collections::BTreeMap<String, Song>)> {
+    let mut songs = std::collections::BTreeMap::new();
     let cards = ytm::saved_playlists(api).await.context("reading library playlists")?;
     let mut out = Vec::new();
     for card in cards {
@@ -206,24 +232,26 @@ async fn owned_playlists(api: &Api) -> anyhow::Result<Vec<Playlist>> {
         }
         tokio::time::sleep(READ_PAUSE).await;
         match ytm::playlist(api, id, true, None).await {
-            Ok(pl) if pl.owned => out.push(Playlist { id: Some(id.clone()), title: pl.title, video_ids: pl.tracks.into_iter().map(|t| t.id).collect() }),
+            Ok(pl) if pl.owned => {
+                let video_ids = pl.tracks.iter().map(|t| t.id.clone()).collect();
+                for t in pl.tracks {
+                    songs.entry(t.id.clone()).or_insert_with(|| song(t));
+                }
+                out.push(Playlist { id: Some(id.clone()), title: pl.title, video_ids, description: pl.description });
+            }
             Ok(_) => {}
             Err(e) => eprintln!("skipped {} ({id}): {e:#}", card.title),
         }
     }
-    Ok(out)
+    Ok((out, songs))
 }
 
 async fn dump(api: &Api) -> anyhow::Result<()> {
     let liked = ytm::playlist(api, "LM", true, None).await.context("reading liked songs")?;
-    let liked: Vec<Song> = liked
-        .tracks
-        .into_iter()
-        .map(|t| Song { video_id: t.id, title: t.title, artists: t.artists.into_iter().map(|a| a.name).collect(), album: t.album.map(|a| a.name) })
-        .collect();
-    let playlists = owned_playlists(api).await?;
+    let liked: Vec<Song> = liked.tracks.into_iter().map(song).collect();
+    let (playlists, songs) = owned_with_songs(api).await?;
     let in_lists: usize = playlists.iter().map(|p| p.video_ids.len()).sum();
-    let lib = Library { liked, playlists };
+    let lib = Library { liked, playlists, songs };
     std::fs::write("library.json", serde_json::to_vec_pretty(&lib)?)?;
     println!("library.json: {} liked songs, {} owned playlists ({} songs in them)", lib.liked.len(), lib.playlists.len(), in_lists);
     Ok(())
@@ -258,6 +286,8 @@ async fn run_plan(api: &Api, path: &str, dry: bool) -> anyhow::Result<()> {
         }
         if dry {
             println!("{} {label}: would add {}", if existing.is_some() { "+" } else { "new" }, todo.len());
+            created += usize::from(existing.is_none());
+            added += todo.len();
             continue;
         }
         let mut batches = todo.chunks(BATCH);
@@ -280,8 +310,35 @@ async fn run_plan(api: &Api, path: &str, dry: bool) -> anyhow::Result<()> {
             tokio::time::sleep(PAUSE).await;
         }
     }
+    for r in &plan.rename {
+        let Some(p) = owned.iter().find(|p| p.id.as_deref() == Some(r.id.as_str())) else {
+            eprintln!("! rename {}: not one of your playlists, left alone", r.id);
+            continue;
+        };
+        if p.title == r.title {
+            continue;
+        }
+        println!("{} {:?} -> {:?}", if dry { "would rename" } else { "renamed" }, p.title, r.title);
+        if !dry {
+            with_retry(|| ytm::edit_playlist(api, &r.id, &r.title, p.description.as_deref().unwrap_or(""), None)).await.with_context(|| format!("renaming {}", p.title))?;
+            tokio::time::sleep(PAUSE).await;
+        }
+    }
+    let mut deleted = 0;
+    for id in &plan.delete {
+        let Some(p) = owned.iter().find(|p| p.id.as_deref() == Some(id.as_str())) else {
+            eprintln!("! delete {id}: not one of your playlists, left alone");
+            continue;
+        };
+        println!("{} {:?} ({} songs)", if dry { "would delete" } else { "deleted" }, p.title, p.video_ids.len());
+        if !dry {
+            with_retry(|| ytm::delete_playlist(api, id)).await.with_context(|| format!("deleting {}", p.title))?;
+            deleted += 1;
+            tokio::time::sleep(PAUSE).await;
+        }
+    }
     let verb = if dry { "would be " } else { "" };
-    println!("{created} playlists {verb}created, {added} songs {verb}added, {skipped} skipped (already there or repeated)");
+    println!("{created} playlists {verb}created, {added} songs {verb}added, {skipped} skipped (already there or repeated), {deleted} deleted");
     Ok(())
 }
 
