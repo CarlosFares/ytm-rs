@@ -5,6 +5,17 @@ edition = "2024"
 license = "GPL-3.0-only"
 repository = "https://github.com/grapedjuice/ytm-rs"
 description = "Native YouTube Music client"
+default-run = "ytm-rs"
+
+# Dev-only tools in src/bin, never in a release: `cargo build --features dev-tools --bin sort_likes`.
+[features]
+dev-tools = []
+
+[[bin]]
+name = "sort_likes"
+path = "src/bin/sort_likes.rs"
+required-features = ["dev-tools"]
+test = false
 
 [dependencies]
 anyhow = "1.0.104"
