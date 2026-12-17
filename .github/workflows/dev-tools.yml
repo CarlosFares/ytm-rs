@@ -26,8 +26,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config perl libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev libdbus-1-dev dpkg-dev
 
+      # The tool nests the app's modules one level down, so `pub(in crate::x)` paths no
+      # longer name an ancestor. Widen them in this checkout only; the source stays as is.
       - name: Build sort_likes
-        run: cargo build --locked --features dev-tools --bin sort_likes
+        run: |
+          grep -rlZ 'pub(in crate::' src | xargs -0r sed -i -E 's/pub\(in crate::[a-z_:]+\)/pub(crate)/g'
+          cargo build --locked --features dev-tools --bin sort_likes
 
       - uses: actions/upload-artifact@v4
         with:
