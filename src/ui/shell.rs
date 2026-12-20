@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use egui::emath::GuiRounding as _;
 use egui::{Align2, Color32, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 use super::widgets::{self, icon_at, icon_button, named, paint_cover, text_at};
@@ -280,6 +281,12 @@ pub fn bar_fill(flat: Option<Color32>, look: &crate::preset::Preset, alpha: f32)
     }
 }
 
+/// The pages' background brightness `dim`, darker still where art this bright would show
+/// through too bright for white text (the shade drawn over it takes about a third off).
+fn page_art_dim(dim: f32, brightness: f32) -> f32 {
+    dim * crate::art::readable_dim(brightness * dim * (1.0 - 0.335))
+}
+
 pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
     use crate::preset::BgMode;
     background_clock(app, now);
@@ -294,10 +301,9 @@ pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
     let mode = page_mode(look);
     // Light pages are the art at full strength under a white wash, a pale tint of the cover.
     let light = theme::light();
-    let dim = if light { 1.0 } else { (look.app.page_dim.unwrap_or(b.page_dim) * app.bg_brightness).clamp(0.02, 1.0) };
-    // Darker still where bright art would show through too bright for white text (the
-    // shade drawn over it below takes about a third off).
-    let dim = if light || !app.dim_bright { dim } else { dim * crate::art::readable_dim(app.art_brightness * dim * (1.0 - 0.335)) };
+    let base = if light { 1.0 } else { (look.app.page_dim.unwrap_or(b.page_dim) * app.bg_brightness).clamp(0.02, 1.0) };
+    let dim_for = |brightness: f32| if light || !app.dim_bright { base } else { page_art_dim(base, brightness) };
+    let dim = dim_for(app.art_brightness);
     // Windows' material shows through instead of the theme's colour, lightly tinted.
     if crate::backdrop::shows() {
         painter.rect_filled(screen, 0.0, if light { Color32::from_white_alpha(40) } else { Color32::from_black_alpha(40) });
@@ -310,13 +316,11 @@ pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
         painter.rect_filled(screen, 0.0, base_color(app));
     }
     if let Some(bg) = bg {
-        let blend = theme::ease_in_out(((now - app.art_changed - b.crossfade_delay as f64) / b.crossfade_secs.max(0.05) as f64) as f32);
-        if blend < 1.0 {
-            // The crossfade to new art finishes even while paused.
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
-        }
+        let blend = app.art_blend_at(now);
         let level = if app.reactive_bg && app.playing() { (app.audio.status.level() - b.beat_threshold).max(0.0) * b.reactive } else { 0.0 };
         let still = mode == BgMode::CoverStatic;
+        let dim_prev = app.art_prev.dim(dim_for);
+        bg.note_dims(dim_prev, dim);
         bg.paint(
             &painter,
             screen,
@@ -326,6 +330,8 @@ pub fn background(app: &mut App, ui: &mut Ui, screen: Rect, now: f64) {
                 intensity: if still { 0.0 } else { b.intensity * 0.9 },
                 saturation: look.app.page_saturation.unwrap_or(b.saturation * 0.9),
                 dim,
+                // The cover fading out keeps its own dimming: it is the bright one, often.
+                dim_prev,
                 scale: look.app.page_scale.unwrap_or((b.scale - 0.08).max(1.0)) + if still { 0.0 } else { level.min(0.5) * 0.08 },
                 contrast: look.app.page_contrast,
                 dither: b.dither,
@@ -669,16 +675,17 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
             ui.multiply_opacity(a);
         }
         let (r, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
-        ui.painter().circle_filled(r.center(), 16.0, theme::RED);
-        ui.painter().circle_stroke(r.center(), 9.5, egui::Stroke::new(1.6, Color32::WHITE));
-        widgets::play_triangle(ui, r.center() + vec2(0.5, 0.0), 4.6, Color32::WHITE);
+        // Aeri's own mark, whichever app icon is picked; on whole pixels, so it stays sharp.
+        let ppp = ui.ctx().pixels_per_point();
+        let mark = Rect::from_min_size(r.min.round_to_pixels(ppp), r.size().round_to_pixels(ppp));
+        super::pages::icon_at(ui, crate::appicon::get(crate::appicon::CLASSIC), mark);
         if cfg!(target_os = "macos") {
             ui.multiply_opacity(a);
         }
         ui.add_space(8.0);
         let logo = app.look().app.top_bar.clone();
         let text_r = if logo.logo_text.is_empty() {
-            ui.label(egui::RichText::new("Music").font(theme::bold(22.0)).color(theme::text())).rect
+            ui.label(egui::RichText::new("Aeri").font(theme::bold(22.0)).color(theme::text())).rect
         } else {
             logo_name(ui, &logo, app.accent_color())
         };
@@ -717,8 +724,9 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         let under = (item.rail_labels && t > 0.5).then(|| widgets::galley_based(ui, label, theme::regular(10.5), Color32::PLACEHOLDER, rect.width() - 2.0 * item.side_margin - 4.0, widgets::ui_base()));
         let under_cut = under.as_ref().is_some_and(|g| widgets::is_elided(g, label));
         let full = ((collapsed && !item.rail_labels) || under_cut || (t < 0.01 && widgets::is_elided(&text, label))).then_some(label);
-        // Clicking the page you're on reloads it; say so where that loads anything.
-        let refresh = (page == p && (matches!(page, Page::Home | Page::Explore) || (logged_in && matches!(page, Page::Library(_))))).then(|| crate::tr!("nav-refresh-shortcut"));
+        // Clicking the page you're on reloads it; say so where that loads anything. (Home
+        // stays as it is: only the refresh button reloads it.)
+        let refresh = (page == p && (matches!(page, Page::Explore) || (logged_in && matches!(page, Page::Library(_))))).then(|| crate::tr!("nav-refresh-shortcut"));
         let tip = match (full, refresh) {
             (Some(l), Some(r)) => Some(format!("{l}\n{r}")),
             (Some(s), None) | (None, Some(s)) => Some(s.to_owned()),
@@ -997,7 +1005,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
             icon_at(ui, pos2(rect.left() + icon_x, rect.center().y), icon::SPARKLES, 18.0, theme::text());
             if a > 0.0 {
                 ui.painter().text(pos2(rect.left() + 46.0, rect.top() + 17.0), Align2::LEFT_CENTER, title, theme::semibold(13.5), theme::with_alpha(theme::text(), a));
-                ui.painter().text(pos2(rect.left() + 46.0, rect.top() + 35.0), Align2::LEFT_CENTER, format!("ytm-rs {v}"), theme::regular(12.0), theme::with_alpha(theme::text(), 0.75 * a));
+                ui.painter().text(pos2(rect.left() + 46.0, rect.top() + 35.0), Align2::LEFT_CENTER, format!("Aeri {v}"), theme::regular(12.0), theme::with_alpha(theme::text(), 0.75 * a));
             }
             if resp.clicked() && available {
                 app.notes_dialog = Some(super::notes::NotesDialog { version: v.clone(), ready: true });
@@ -1177,8 +1185,14 @@ fn search_box_layout(
     (box_left - left_edge, width)
 }
 
-/// The least shade behind a frosted top row while the page is scrolled under it.
-const MIN_BAND_SHADE: f32 = 0.55;
+/// The least blur behind a frosted top row, in points: any less and song rows scrolled under
+/// the back and forward buttons stay sharp enough to read through them.
+const MIN_TOP_BLUR: f32 = 24.0;
+/// How far the frost reaches below the row, fading out, so the page melts into it.
+const TOP_FROST_BELOW: f32 = 20.0;
+/// How much of the blurred art's highlights the top row rolls off (0 to 1), so its controls
+/// stay readable over bright covers without a dark shade.
+const TOP_FROST_TAME: f32 = 1.0;
 
 pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
     // With the app's own title bar the account button sits in the window buttons' notch,
@@ -1199,7 +1213,9 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
     // What the theme puts behind the row, under its widgets.
     let flat = flat_bar_color(app);
     let glass = app.look().app.glass.top_bar.filter(|_| !theme::light() && flat.is_none());
-    if tb.capsule_px.is_none() && (tb.band.is_some() || glass.is_some()) && !theme::light() {
+    // The page runs under the row only with working glass; without it, it starts below.
+    let under = glass.filter(|_| crate::shader::glass_ready());
+    if tb.capsule_px.is_none() && (tb.band.is_some() || under.is_some()) && !theme::light() {
         let shade = |a: f32| flat.map_or_else(|| theme::shade(a), |c| theme::with_alpha(c, a));
         let r = ui.max_rect();
         let screen = ui.ctx().content_rect();
@@ -1208,28 +1224,23 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) -> Rect {
         let scrolled = (app.page_scrolled / 40.0).clamp(0.0, 1.0);
         let on = if tb.band_on_scroll { scrolled } else { 1.0 };
         // The band takes the pointer from what's scrolled under it.
-        if let Some(g) = glass {
+        if let Some(g) = under {
             let back = Rect::from_min_size(band.min, vec2(band.width(), r.top() + search_h + 6.0 - screen.top()));
             ui.interact(back, ui.scope_id().with("band-back"), Sense::click_and_drag());
             // It runs up over the window's top, so it moves the window as the title bar would.
             super::titlebar::drag_area_over_search(ui, back, "band-back");
-            // Down to where the page starts, so nothing at rest sits in the blur.
-            let frosted = band.with_max_y(r.top() + search_h.max(42.0) + 6.0);
-            // It's there once the page has moved under it, and fades out down its lower edge
-            // and at its ends, so it never ends in a visible line.
-            let fade = (search_h.max(42.0) * 0.8).round();
-            crate::shader::frost_contained(ui.painter(), frosted, crate::shader::Frost { look: g, radius: 0.0, opacity: scrolled, fade }, 28.0);
-            // Bright art scrolled under it shows through the blur and the controls get lost in
-            // it: once the page moves, an even shade over the row, as much as the theme's own
-            // band leaves out. It fades out over the same stretch as the frost, so there's
-            // only the one fade to see.
-            let s = MIN_BAND_SHADE * scrolled - a * on;
-            if s > 0.0 {
-                fade_out_down(ui.painter(), frosted, fade, 28.0, shade(s));
-            }
+            // Fully blurred behind everything in the row, then fading out a little way into the
+            // page below it, so what scrolls up dissolves before it reaches the controls and
+            // the frost never ends in a line. It's there only once the page has moved, so at
+            // rest the row is clear.
+            let row_bottom = r.top() + search_h.max(42.0) + 6.0;
+            let frosted = band.with_max_y(row_bottom + TOP_FROST_BELOW);
+            let look = [g[0].max(MIN_TOP_BLUR), g[1], g[2]];
+            crate::shader::frost_under_controls(ui.painter(), frosted, crate::shader::Frost { look, radius: 0.0, opacity: scrolled, fade: TOP_FROST_BELOW + 12.0 }, 28.0, TOP_FROST_TAME);
             if a > 0.0 {
+                // The theme's own tint keeps its shape: down to where the page starts.
                 let top = crate::preset::colour(&tb.band_color).filter(|_| flat.is_none()).map_or(shade(a * on), |c| theme::with_alpha(c, a * on));
-                fade_out_down(ui.painter(), frosted, fade, 28.0, top);
+                fade_out_down(ui.painter(), band.with_max_y(row_bottom), (search_h.max(42.0) * 0.8).round(), 28.0, top);
             }
         } else if a > 0.0 {
             let top = crate::preset::colour(&tb.band_color).filter(|_| flat.is_none()).map_or(shade(a * on), |c| theme::with_alpha(c, a * on));
@@ -1686,6 +1697,10 @@ fn link_row(ui: &mut Ui, app: &mut App, link: Link) {
                 Link::Resolve(_) => (icon::LINK, crate::tr!("link-open")),
                 Link::Jam(_) => (icon::USERS, crate::tr!("nav-listen-together")),
                 Link::Theme(_) => (icon::DOWNLOAD, crate::tr!("themes-link-install")),
+                Link::Elsewhere(item) if item.album() => (icon::DISC_3, crate::tr!("link-find-album")),
+                Link::Elsewhere(crate::elsewhere::Item::Short(_)) => (icon::LINK, crate::tr!("link-open")),
+                Link::Elsewhere(_) => (icon::MUSIC, crate::tr!("link-find-song")),
+                Link::SpotifyPlaylist(_) => (icon::UPLOAD, crate::tr!("link-transfer-playlist")),
             };
             let line = matches!(link, Link::Song { .. }).then(|| preview.and_then(Result::err).map_or(hint, String::as_str));
             // With a line under it, as tall as with its song.
@@ -1989,7 +2004,7 @@ pub(super) fn alt_alone(ctx: &egui::Context) -> bool {
 }
 
 /// YouTube's "Most replayed" graph over the progress `line`, `shown` of the way up: at
-/// rest (0), only a dot on the line where the most replayed part is. Played up to x `played`.
+/// rest (0), nothing at all. Played up to x `played`.
 fn paint_heat(p: &egui::Painter, heat: &crate::heatmap::Heatmap, line: Rect, played: f32, shown: f32, played_c: Color32) {
     let base = line.top();
     let t_at = |x: f32| (x - line.left()) / line.width();
@@ -2033,15 +2048,16 @@ fn paint_heat(p: &egui::Painter, heat: &crate::heatmap::Heatmap, line: Rect, pla
             p.add(egui::Shape::line(crest.clone(), egui::Stroke::new(5.0, theme::with_alpha(c, 0.12 * shown))));
             p.add(egui::Shape::line(crest, egui::Stroke::new(2.0, theme::with_alpha(c, shown))));
         }
-    }
-    // The most replayed part: a dot on the line that rides up onto the graph's edge.
-    if let Some(peak) = heat.peak {
-        let x = egui::lerp(line.x_range(), peak);
-        let at = pos2(x, egui::lerp(line.center().y..=y_at(peak), shown));
-        let c = if x <= played { played_c } else { rest_c };
-        let r = egui::lerp(2.5..=3.5, shown);
-        p.circle_filled(at, r + 1.0, theme::with_alpha(theme::bg(), 0.5 + 0.4 * shown));
-        p.circle_filled(at, r, c);
+        // The most replayed part: a dot on the graph's edge, fading in and out with it, so
+        // none is left on the line once the graph is down.
+        if let Some(peak) = heat.peak {
+            let x = egui::lerp(line.x_range(), peak);
+            let at = pos2(x, y_at(peak));
+            let c = if x <= played { played_c } else { rest_c };
+            let r = egui::lerp(2.5..=3.5, shown);
+            p.circle_filled(at, r + 1.0, theme::with_alpha(theme::bg(), 0.9 * shown));
+            p.circle_filled(at, r, theme::with_alpha(c, shown));
+        }
     }
 }
 
@@ -2107,7 +2123,7 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     {
         let b = &look.background;
         let screen = ui.ctx().content_rect();
-        bg.paint(&ui.painter().with_clip_rect(full), screen, crate::shader::Params { time: 0.0, blend: 1.0, intensity: 0.0, saturation: b.saturation, dim: chrome.bar_cover_alpha, scale: b.scale, contrast: 1.0, dither: b.dither, rotate: 0.0, alpha: 1.0 });
+        bg.paint(&ui.painter().with_clip_rect(full), screen, crate::shader::Params { time: 0.0, blend: app.art_blend, intensity: 0.0, saturation: b.saturation, dim: chrome.bar_cover_alpha, dim_prev: chrome.bar_cover_alpha, scale: b.scale, contrast: 1.0, dither: b.dither, rotate: 0.0, alpha: 1.0 });
     }
 
     // Progress line along the top edge; thickens with a knob on hover.
@@ -2458,7 +2474,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             // The thumbnail as a little record. Frames for it come from the player's own
             // pace; paused, it holds still.
             let turn = if playing { (now / secs.max(1.0) as f64 % 1.0) as f32 * std::f32::consts::TAU } else { 0.0 };
-            widgets::paint_disc(ui, art.center(), art.width() / 2.0, &t.thumbs, turn, Color32::WHITE, (art.width() * ui.ctx().pixels_per_point()) as u32);
+            let px = (art.width() * ui.ctx().pixels_per_point()) as u32;
+            super::cover_fade::show(ui, "bar", t, |ui, t| widgets::paint_disc(ui, art.center(), art.width() / 2.0, t, turn, Color32::WHITE, px));
             ui.painter().circle_filled(art.center(), 2.0, theme::shade(0.8));
             ui.painter().circle_stroke(art.center(), art.width() / 2.0, egui::Stroke::new(1.0, theme::glass(0.2)));
         } else {
@@ -2466,7 +2483,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
                 let c = crate::preset::paint(&chrome.thumb_glow_color, app.accent_color());
                 ui.painter().add(egui::epaint::Shadow { offset: [0, 0], blur: blur as u8, spread: 0, color: theme::with_alpha(c, a) }.as_shape(art, egui::CornerRadius::same(thumb_r as u8)));
             }
-            paint_cover(ui, art, &t.thumbs, thumb_r, 1.0);
+            let px = (art.width() * ui.ctx().pixels_per_point()) as u32;
+            super::cover_fade::show(ui, "bar", t, |ui, t| widgets::paint_song_cover_shown(ui, art, t, thumb_r, px));
         }
         if ah > 0.0 {
             ui.painter().rect_filled(art, thumb_r, theme::shade(0.45 * ah));
@@ -3081,7 +3099,7 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
     {
         // The heading on a card of what's playing.
         let r = Rect::from_min_size(ui.cursor().min - vec2(4.0, 6.0), vec2(ui.available_width() + 8.0, 44.0));
-        widgets::paint_cover_fill(ui, r, &t.thumbs, Color32::from_gray(110));
+        widgets::paint_song_cover_fill(ui, r, &t, Color32::from_gray(110));
         ui.painter().rect_filled(r, 0.0, theme::shade(0.35));
         white_on_card = theme::light();
     }
@@ -3213,6 +3231,7 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         let own_row = |e: &super::queue::Entry| e.row.clone().filter(|r| editing && super::collections::own_row_in(lists, deleting.as_deref(), r).is_some());
         let (queue_state, liked, acts, has_current, drag, picked_click) = (&app.queue, &app.liked, &mut app.actions, app.queue.index.is_some(), &mut app.row_drag, &mut picked_click);
         let queue = &queue_state.entries;
+        let dur_w = widgets::list_dur_w(queue.iter().map(|e| &e.track));
         // Songs can be dragged into another order, those played too, as in YouTube Music's
         // queue, and songs dragged in from other lists land where they're let go; in a jam,
         // by the host. Not while picking: the picks go by place, so nothing moves.
@@ -3234,7 +3253,7 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                 None => queue_state.is_mixed(&t.id).then(|| crate::tr!("settings-smart-shuffle").to_owned()),
             };
             let remove = own_row(entry).map(widgets::PlaylistRemove::Queued);
-            let o = widgets::RowOpts { current, added, remove, queue_remove, selected: picking.then(|| queue_state.sel.rows.contains(&i)), hidden: app.hidden_tracks.contains(&t.id), ..rows.opts(liked, t, None, false) };
+            let o = widgets::RowOpts { current, added, remove, queue_remove, dur_w, selected: picking.then(|| queue_state.sel.rows.contains(&i)), hidden: app.hidden_tracks.contains(&t.id), ..rows.opts(liked, t, None, false) };
             let resp = widgets::track_row(ui, t, &o, acts);
             // Ctrl-click picks one, Shift-click a run of them, a plain one while picking
             // toggles, and with Double-click to play picks it alone: the playing row picks
@@ -3406,7 +3425,7 @@ pub fn toast(app: &mut App, ctx: &egui::Context) {
                     ui.set_max_width(520.0);
                     let color = crate::preset::colour(&tl.text_color).filter(|_| !theme::light()).unwrap_or_else(theme::text);
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(msg.as_str()).font(theme::regular(14.0)).color(color));
+                        ui.label(widgets::ui_text(&msg, theme::regular(14.0), color));
                         // A link-like button after the message: Undo, or an export's Open folder.
                         let button = |ui: &mut Ui, label: &str, tip: Option<&str>| {
                             ui.add_space(10.0);
